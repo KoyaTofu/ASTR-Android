@@ -9,12 +9,12 @@ plugins {
 
 android {
     namespace = "io.github.koyatofu.astr"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.koyatofu.astr"
         minSdk = 30
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
     }

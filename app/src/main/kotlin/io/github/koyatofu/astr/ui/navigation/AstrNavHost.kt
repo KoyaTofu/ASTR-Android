@@ -6,7 +6,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.koyatofu.astr.ui.home.HomeRoute
-import io.github.koyatofu.astr.ui.home.HomeScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
