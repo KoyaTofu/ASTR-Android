@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(*.jks)",
+      "Read(*.keystore)",
+      "Read(local.properties)",
+      "Read(keystore.properties)",
+      "Read(google-services.json)"
+    ]
+  }
+}

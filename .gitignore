@@ -1,0 +1,19 @@
+# Gradle / Android Studio
+.gradle/
+build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+.DS_Store
+
+# 機密情報・端末固有の設定
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Claude Code の個人用設定
+CLAUDE.local.md
+.claude/settings.local.json

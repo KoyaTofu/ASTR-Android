@@ -1,0 +1,87 @@
+# AGENTS.md
+
+## アプリ概要
+
+ASTR（Artificial Symbolic Twin Relationship）は、AI と双子のように共存する関係を意識した、AI と意思疎通するためのアプリ。
+
+- 基本はハンズフリーの音声でやり取りし、必要なときは画面も使う。
+- スマホがスリープ中でも、アプリを開いていなくても、声をかければ応答できることを目指す。
+- `minSdk` は 30（Android 11）。`targetSdk` は Google Play の要件に合わせて最新にする。
+
+## 現状
+
+- アプリのコードはまだない。下の「技術スタック」と「コマンド」は採用予定の構成。
+- 雛形を作ったら、このファイルを実際のパスやコマンドに合わせて直す。
+
+## 言語
+
+- ユーザーへの返答、仕様書、PR の説明、コミットメッセージの本文は日本語で書く。
+- コード中の識別子は英語で書く。
+
+## 開発の進め方
+
+1. **仕様を先に決める**: 新機能は、実装前にユーザーに質問して要件を固め、`docs/specs/<機能名>.md` に書く。受け入れ条件とテストすべきケースを含める。小さな修正では不要。
+2. **調べてから計画する**: 関係するコードを読み、変更方針を示してから実装する。
+3. **検証できる形で作る**: 完了は「コマンド」節のチェックが通ることで判断する。バグ修正では、まずバグを再現する失敗テストを書く。
+4. **別の目でレビューする**: 実装した本人ではない新しいコンテキスト（別セッションや `.claude/agents/reviewer.md`）が、仕様書と差分を照らし合わせる。指摘は正しさに関わるものに絞る。
+5. **人間が承認する**: PR のマージ、リリース、署名鍵やストアに関わる操作は人間が行う。エージェントは PR を作るところまで。
+
+- 役割ごとにエージェントを分けない（PM・設計・実装・QA など）。サブエージェントは、広い検索や長いログの処理、独立した作業の並列実行、独立したレビューにだけ使う。
+- 1 つの PR では 1 つの目的だけを扱う。`main` から切ったブランチで作業し、`main` に直接コミットしない。
+- 完了報告には、実行したコマンドとその結果を添える。実行できなかったチェックがあれば、そのことを書く。
+
+## 技術スタック
+
+- Kotlin のみ。UI は Jetpack Compose（XML レイアウトは追加しない）。
+- シングル Activity + Navigation Compose。
+- 画面ごとの ViewModel が UI 状態を `StateFlow` で公開する。非同期は Coroutines / Flow。
+- DI は Hilt（コンストラクタインジェクション）。
+- Gradle は Kotlin DSL。依存関係は `gradle/libs.versions.toml` に集約し、ビルドスクリプトにバージョンを直書きしない。AndroidX / Compose は BOM で揃える。
+
+## コマンド
+
+| 目的 | コマンド |
+| --- | --- |
+| ビルド | `./gradlew assembleDebug` |
+| 単体テスト | `./gradlew testDebugUnitTest` |
+| 1 クラスだけテスト | `./gradlew testDebugUnitTest --tests "<完全修飾クラス名>"` |
+| 端末テスト（要エミュレータ） | `./gradlew connectedDebugAndroidTest` |
+| Lint | `./gradlew lintDebug` |
+
+完了前に `./gradlew assembleDebug testDebugUnitTest lintDebug` を通す。
+
+## アーキテクチャ規約
+
+[Android のアーキテクチャ推奨事項](https://developer.android.com/topic/architecture/recommendations)に従う。加えて次を守る。
+
+- データは Repository 経由で公開する。ドメインレイヤ（UseCase）は必要になるまで作らない。
+- ViewModel から UI へ一度きりのイベントを送らない。状態として表し、UI が処理したら ViewModel に知らせる。
+- ViewModel に `Context` などライフサイクルを持つ型を渡さない。`AndroidViewModel` は使わない。
+- Compose では `collectAsStateWithLifecycle()` で状態を集める。
+- インターフェースの実装クラスに `Impl` を付けない。`OfflineFirstXxxRepository` のように特徴を名前にする。テスト用は `FakeXxxRepository`。
+
+## 音声の常時待ち受け
+
+ウェイクワード、マイク、常駐サービス、アシスタント設定に関わる作業の前に `docs/voice-wake-constraints.md` を読む。OS の制約が強く、一般的な実装方法がそのままでは動かない。
+
+## テスト
+
+- モックよりフェイクを使う。Repository はインターフェースにして、テストでは `FakeXxx` に差し替える。
+- ViewModel のテストでは `StateFlow` の値を検証し、`kotlinx-coroutines-test` の `runTest` を使う。
+- テストを無効化したり消したりして通さない。
+
+## セキュリティ
+
+- API キー、署名鍵（`*.jks` / `*.keystore`）、`keystore.properties`、`local.properties`、`google-services.json` の機密値をコミットしない。読む必要もない。
+- 新しい権限（`<uses-permission>`）や新しいライブラリを追加するときは、理由を PR に書く。
+
+## 参照
+
+- developer.android.com のページは URL 末尾に `.md` を付けると Markdown で取得できる。
+- ライブラリのバージョンや API は変わりやすいので、記憶ではなく公式ドキュメントで確認する。
+
+## 指示ファイル
+
+- 指示はこのファイルに書く。`CLAUDE.md` は `@AGENTS.md` の 1 行だけにし、書き足さない。
+- 一部のディレクトリだけのルールは、そのディレクトリの `AGENTS.md` に書く。
+- 指示ファイルを編集するときは、`docs/ai-development.md` の「指示ファイルの書き方」に従う。
