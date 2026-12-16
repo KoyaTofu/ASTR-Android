@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose の描画前に使うウィンドウのテーマ。画面の見た目は AstrTheme で決める -->
+    <style name="Theme.Astr" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
