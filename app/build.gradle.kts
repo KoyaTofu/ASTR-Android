@@ -9,7 +9,13 @@ plugins {
 
 android {
     namespace = "io.github.koyatofu.astr"
-    compileSdk = 37
+    compileSdk {
+        // Compose BOM 2026.12.00 のライブラリが 37.1 以上を要求するため、マイナー API レベルまで指定する
+        version =
+            release(37) {
+                minorApiLevel = 2
+            }
+    }
 
     defaultConfig {
         applicationId = "io.github.koyatofu.astr"
