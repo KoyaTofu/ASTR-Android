@@ -1,0 +1,12 @@
+# 改行コードを LF に統一する（Windows で clone しても gradlew が壊れないように）
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# バイナリ
+*.jar binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.keystore binary
+*.jks binary
