@@ -47,6 +47,9 @@ android {
     lint {
         warningsAsErrors = true
         abortOnError = true
+        // CI のログで全件を読めるように、テキストのレポートを標準出力にも出す
+        textReport = true
+        textOutput = file("stdout")
         // 新しいバージョンが出ただけで CI が落ちないように、バージョン更新の通知は除外する
         disable +=
             setOf(
