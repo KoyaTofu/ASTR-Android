@@ -8,11 +8,6 @@ ASTR（Artificial Symbolic Twin Relationship）は、AI と双子のように共
 - スマホがスリープ中でも、アプリを開いていなくても、声をかければ応答できることを目指す。
 - `minSdk` は 30（Android 11）。`targetSdk` は Google Play の要件に合わせて最新にする。
 
-## 現状
-
-- アプリのコードはまだない。下の「技術スタック」と「コマンド」は採用予定の構成。
-- 雛形を作ったら、このファイルを実際のパスやコマンドに合わせて直す。
-
 ## 言語
 
 - ユーザーへの返答、仕様書、PR の説明、コミットメッセージの本文は日本語で書く。
@@ -35,7 +30,8 @@ ASTR（Artificial Symbolic Twin Relationship）は、AI と双子のように共
 - Kotlin のみ。UI は Jetpack Compose（XML レイアウトは追加しない）。
 - シングル Activity + Navigation Compose。
 - 画面ごとの ViewModel が UI 状態を `StateFlow` で公開する。非同期は Coroutines / Flow。
-- DI は Hilt（コンストラクタインジェクション）。
+- DI は Hilt（コンストラクタインジェクション）。注釈処理は KSP を使い、kapt は使わない。
+- Kotlin は AGP の組み込み Kotlin でコンパイルする。`org.jetbrains.kotlin.android` プラグインは適用しない。
 - Gradle は Kotlin DSL。依存関係は `gradle/libs.versions.toml` に集約し、ビルドスクリプトにバージョンを直書きしない。AndroidX / Compose は BOM で揃える。
 
 ## コマンド
@@ -47,8 +43,11 @@ ASTR（Artificial Symbolic Twin Relationship）は、AI と双子のように共
 | 1 クラスだけテスト | `./gradlew testDebugUnitTest --tests "<完全修飾クラス名>"` |
 | 端末テスト（要エミュレータ） | `./gradlew connectedDebugAndroidTest` |
 | Lint | `./gradlew lintDebug` |
+| 書式チェック / 自動整形 | `./gradlew ktlintCheck` / `./gradlew ktlintFormat` |
 
-完了前に `./gradlew assembleDebug testDebugUnitTest lintDebug` を通す。
+完了前に `./gradlew assembleDebug testDebugUnitTest lintDebug ktlintCheck` を通す。CI（`.github/workflows/ci.yml`）も PR ごとに同じコマンドを実行する。
+
+- Android Lint の警告と Kotlin コンパイラの警告はエラーとして扱われる。`@Suppress`、`tools:ignore`、Lint のベースラインで黙らせず、原因を直す。どうしても抑制するときは理由をコメントと PR に書く。
 
 ## アーキテクチャ規約
 
