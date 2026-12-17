@@ -4,10 +4,14 @@
 # - 前回成功したときから内容が変わっていなければ何もしない。
 # - Android SDK が見つからない環境では、実行せずに知らせるだけにする。
 # - 失敗したら出力の末尾を stderr に出して exit 2 で返し、Claude に直させる。
+#   ただし、このフックで差し戻した後の再実行（stop_hook_active が true）でも失敗したときは、
+#   無限に繰り返さないよう差し戻さず、ユーザーに知らせるだけにする。
 set -uo pipefail
 
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
-cat >/dev/null # フックの入力（JSON）は使わない
+input=$(cat)
+retry=false
+echo "$input" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && retry=true
 
 relevant='\.(kt|kts|toml|xml|pro|properties)$|^gradlew|^gradle/'
 
@@ -42,15 +46,28 @@ if [ "$has_sdk" = false ]; then
 fi
 
 log=$(mktemp)
+started=$(mktemp) # この実行で書かれた ktlint のレポートを見分けるための目印
 if ./gradlew --quiet assembleDebug testDebugUnitTest lintDebug ktlintCheck >"$log" 2>&1; then
     mkdir -p .gradle && echo "$key" >"$stamp_file"
-    rm -f "$log"
+    rm -f "$log" "$started"
+    exit 0
+fi
+
+if [ "$retry" = true ]; then
+    rm -f "$log" "$started"
+    echo '{"systemMessage": "完了前チェックが、Claude が修正した後も失敗しています。ターミナルで ./gradlew assembleDebug testDebugUnitTest lintDebug ktlintCheck を実行して確認してください。"}'
     exit 0
 fi
 
 {
     echo "完了前チェック（./gradlew assembleDebug testDebugUnitTest lintDebug ktlintCheck）が失敗しました。原因を直してください。出力の末尾:"
     tail -n 80 "$log"
+    # ktlint は違反の中身をレポートファイルにしか書かないので、ここで出す
+    find app/build/reports/ktlint -name '*.txt' -newer "$started" -size +0 2>/dev/null |
+        while read -r report; do
+            echo "--- ktlint: $report"
+            cat "$report"
+        done
 } >&2
-rm -f "$log"
+rm -f "$log" "$started"
 exit 2
