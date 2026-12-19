@@ -22,5 +22,5 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 | [docs/testing.md](docs/testing.md) | テストの種類と置き場所、仕様書の項目とテストを結ぶ番号、テストコードの書き方 | テストを書くとき、仕様書にテストの項目を書くとき |
 | [docs/ai-development.md](docs/ai-development.md) | AI 駆動開発の進め方と根拠、今後の懸念点 | 開発の進め方や、指示ファイルの書き方を変えるとき |
 | [docs/voice-wake-constraints.md](docs/voice-wake-constraints.md) | 声かけで起動するための Android の制約 | ウェイクワード、マイク、常駐サービスを扱うとき |
-| [docs/guides/api-key.md](docs/guides/api-key.md) | 会話に使う Claude の API キーの作り方と扱い方。アプリの設定画面からも見られるようにする予定 | API キーを用意するとき、作り直すとき |
+| [docs/guides/api-key.md](docs/guides/api-key.md) | 会話に使う Claude の API キーの作り方と扱い方。アプリの設定画面からリンクする | API キーを用意するとき、作り直すとき |
 | `docs/specs/` | 機能ごとの仕様書 | その機能を作るとき、直すとき |
