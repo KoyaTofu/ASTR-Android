@@ -44,7 +44,7 @@ class AstrViewModelTest {
     // region 受付票を画面の状態に変える
 
     /**
-     * 番号：ARCH-13
+     * 番号：TEST-ARCH-13
      * 確かめること：ViewModel がボタンを押すと、受付票が画面の状態に反映されること。
      * 成功の条件：押したあと、lastCount が受付票の値 1 になる。
      */
