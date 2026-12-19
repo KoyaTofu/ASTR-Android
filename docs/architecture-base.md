@@ -19,7 +19,7 @@
 
 5 つの層それぞれに、土台となるクラスを用意します。土台は `arch` パッケージに置き、1 クラス 1 ファイルに分けます。各機能のクラスは土台を継承するだけで、次の 4 つがそろいます。
 
-- 起点の種類
+- 呼び出し元を付けて呼ぶ仕組み
 - 呼び出しを 1 つずつ処理する仕組み
 - 状態の公開
 - 呼び出しの記録
@@ -27,7 +27,7 @@
 ```mermaid
 flowchart TD
     subgraph 土台["土台クラス（arch/）"]
-        L1["1. 起点<br/>StateWatcher / AstrViewModel"] -- 下の層だけを使う --> L2["2. リモコン<br/>Remote"]
+        L1["1. 呼び出し元<br/>StateWatcher / AstrViewModel"] -- 下の層だけを使う --> L2["2. リモコン<br/>Remote"]
         L2 --> L3["3. 機能<br/>Feature#lt;S#gt;"]
         L3 --> L4["4. 部品<br/>StatefulCore#lt;S#gt;"]
         L4 --> L5["5. データ<br/>Repository"]
@@ -39,17 +39,17 @@ flowchart TD
     C5["ConversationRepository など 4 つ"] -. 継承 .-> L5
 ```
 
-リモコンと機能は、共通の型を使います。Caller（起点の種類）、Call（呼び出し 1 回分）、Receipt（受付票）、ConflictPolicy、CallLog です。
+リモコンと機能は、共通の型を使います。Caller（呼び出し元）、Call（呼び出し 1 回分）、Receipt（受付票）、ConflictPolicy、CallLog です。
 
 ### ファイルの一覧
 
 | 層 | ファイル | 中身 |
 | --- | --- | --- |
-| 1. 起点 | `arch/caller/StateWatcher.kt` | 状態を見てリモコンを押す仕組みの土台。見る状態と押すボタンを決めれば使える |
-| 1. 起点 | `arch/caller/AstrViewModel.kt` | 画面の ViewModel の土台。UserRemote を持ち、受付票を画面の状態に変える |
+| 1. 呼び出し元 | `arch/caller/StateWatcher.kt` | 状態を見てリモコンを押す仕組みの土台。見る状態と押すボタンを決めれば使える |
+| 1. 呼び出し元 | `arch/caller/AstrViewModel.kt` | 画面の ViewModel の土台。UserRemote を持ち、受付票を画面の状態に変える |
 | 2. リモコン | `arch/remote/Remote.kt` | リモコンの土台。押されるたびに Call を作り、機能を呼んで記録する |
-| 2. リモコン | `arch/remote/Caller.kt` | 起点の種類（ユーザー、AI、イベント） |
-| 2. リモコン | `arch/remote/Call.kt` | 呼び出し 1 回分（起点の種類、操作の名前、入力、時刻、きっかけの Call） |
+| 2. リモコン | `arch/remote/Caller.kt` | 呼び出し元（ユーザー、AI、イベント） |
+| 2. リモコン | `arch/remote/Call.kt` | 呼び出し 1 回分（呼び出し元、操作の名前、入力、時刻、きっかけの Call） |
 | 2. リモコン | `arch/remote/Receipt.kt` | 受付票（実行した・断った・確認が要る・失敗した） |
 | 2. リモコン | `arch/remote/CallLog.kt` | 直近の呼び出しと受付票の記録。件数に上限を持つ |
 | 3. 機能 | `arch/feature/Feature.kt` | 機能の土台。状態の公開と、1 つずつ処理する窓口を持つ。状態は全部成功か全部取り消しで更新する |
@@ -59,8 +59,6 @@ flowchart TD
 
 土台のうち、Android に頼るのは `AstrViewModel` だけです。それ以外は Kotlin だけで書きます。そのため、端末なしの単体テストで確かめられます。
 
-文書で「起点」と呼ぶ層は、コードでは caller と呼びます。パッケージは `arch/caller/`、起点の種類は `Caller` です。
-
 文書で「部品」と呼ぶ層は、コードでは core と呼びます。パッケージは `arch/core/` と `core/`、土台は `StatefulCore` です。
 
 ## 3. 土台クラスのコード
@@ -69,7 +67,7 @@ flowchart TD
 
 ### リモコン（Remote）
 
-具体的なリモコンのボタンは、必ず `press` を通して機能を呼びます。起点の種類と記録は、ここで必ず付きます。機能で何が起きても、受付票を返して記録します。
+具体的なリモコンのボタンは、必ず `press` を通して機能を呼びます。呼び出し元と記録は、ここで必ず付きます。機能で何が起きても、受付票を返して記録します。
 
 ```kotlin
 // arch/remote/Remote.kt　リモコンの土台
@@ -206,7 +204,7 @@ CallLog の件数の上限と、連鎖の深さの上限（`MAX_CHAIN`）は、�
 見張りは、状態が変わったときだけ動きます。見る状態と、そのとき押すボタンを書くだけで使えます。
 
 ```kotlin
-// arch/caller/StateWatcher.kt　起点（見張り）の土台
+// arch/caller/StateWatcher.kt　呼び出し元（見張り）の土台
 abstract class StateWatcher<R : Remote>(
     protected val remote: R,
     private val scope: CoroutineScope, // SupervisorJob を持つアプリ全体のスコープ
@@ -282,7 +280,7 @@ Android の Service や BroadcastReceiver は、Android のクラスを継承す
 
 ```mermaid
 flowchart TD
-    subgraph 起点
+    subgraph 呼び出し元
         VM[画面と ViewModel]
         TA[TwinAgent]
         VS[AstrVoiceService]
@@ -313,26 +311,26 @@ flowchart TD
         D1[Conversation / Memory / Timetable / Settings Repository]
         D2["AstrDatabase（Room） / DataStore"]
     end
-    起点 -- 押す --> リモコン
-    リモコン -- 起点の種類つきで呼ぶ --> 機能
+    呼び出し元 -- 押す --> リモコン
+    リモコン -- 呼び出し元つきで呼ぶ --> 機能
     機能 -- 使う --> 部品
     機能 -- 使う --> データ
-    機能 -. 状態を見る .-> 起点
+    機能 -. 状態を見る .-> 呼び出し元
 ```
 
-矢印は、上の層から下の層への「使う」だけです。点線は、起点の層が機能と部品の状態を見るところです。
+矢印は、上の層から下の層への「使う」だけです。点線は、呼び出し元が機能と部品の状態を見るところです。
 
 ### 層ごとのクラス
 
 | 層 | クラス | 役割 |
 | --- | --- | --- |
-| 起点 | 各画面と ViewModel | 状態を表示し、操作されたら UserRemote を押す。権限の確認画面もここから出す |
-| 起点 | TwinAgent | 進行役（AI を使って会話を進める役）。会話の状態を見て LLM に考えさせ、道具と返事を AiRemote から入れる |
-| 起点 | AstrVoiceService | 常駐サービス（C3-5）。音声認識の結果を見て、UserRemote の「発言する」を押す |
-| 起点 | AlarmReceiver | Android のアラームを受けて EventRemote を押す。通知の操作も同じ形で受ける |
-| 起点 | EventWatcher | 状態の変化を見張り、機能を連動させる。返事待ちの締め切りも見る |
-| リモコン | UserRemote / AiRemote / EventRemote | 起点の種類ごとの入口。AiRemote は LLM に渡す道具の説明も作る |
-| リモコン | Caller / Receipt / CallLog | 起点の種類、受付票、直近の呼び出しの記録 |
+| 呼び出し元 | 各画面と ViewModel | 状態を表示し、操作されたら UserRemote を押す。権限の確認画面もここから出す |
+| 呼び出し元 | TwinAgent | 進行役（AI を使って会話を進める役）。会話の状態を見て LLM に考えさせ、道具と返事を AiRemote から入れる |
+| 呼び出し元 | AstrVoiceService | 常駐サービス（C3-5）。音声認識の結果を見て、UserRemote の「発言する」を押す |
+| 呼び出し元 | AlarmReceiver | Android のアラームを受けて EventRemote を押す。通知の操作も同じ形で受ける |
+| 呼び出し元 | EventWatcher | 状態の変化を見張り、機能を連動させる。返事待ちの締め切りも見る |
+| リモコン | UserRemote / AiRemote / EventRemote | 呼び出し元ごとの入口。AiRemote は LLM に渡す道具の説明も作る |
+| リモコン | Caller / Receipt / CallLog | 呼び出し元、受付票、直近の呼び出しの記録 |
 | 機能 | ConversationFeature | 発言と返事を会話の状態に載せる。読み上げと会話の終わりも扱う（F1） |
 | 機能 | QuietModeFeature | 聞かないモードの開始・終了・時間割（F6） |
 | 機能 | AlarmFeature | アラーム、タイマー、この日だけの変更、あいさつの差し替え（F5） |
@@ -362,7 +360,7 @@ flowchart TD
 
 ## 6. 例外と新しいライブラリ
 
-### 起点の層が部品を直接使う例外
+### 呼び出し元が部品を直接使う例外
 
 例外は 1 つだけで、TwinAgent が LlmClient と PromptBuilder を直接使うことです。LLM に考えさせること自体は、アプリの状態を変えないためです。結果をアプリに反映するときは、必ず AiRemote を通します。
 

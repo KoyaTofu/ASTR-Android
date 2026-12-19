@@ -63,7 +63,7 @@ ASTR は AI と意思疎通するためのアプリ。名前は Artificial Symbo
 
 [Android のアーキテクチャ推奨事項](https://developer.android.com/topic/architecture/recommendations)に従う。加えて次を守る。
 
-- 層は「起点 → リモコン → 機能 → 部品 → データ」の 5 つ。土台クラスは `arch/` に置き、各クラスはそれを継承する。詳しくは `docs/architecture.md` と `docs/architecture-base.md` を読む。
+- 層は「呼び出し元 → リモコン → 機能 → 部品 → データ」の 5 つ。土台クラスは `arch/` に置き、各クラスはそれを継承する。詳しくは `docs/architecture.md` と `docs/architecture-base.md` を読む。
 - 機能は必ずリモコン（`UserRemote` / `AiRemote` / `EventRemote`）から呼ぶ。呼んだ相手には受付票（`Receipt`）だけを返し、それ以外は状態（`StateFlow`）で知らせる。
 - 処理は一方通行にする（ワンウェイデザイン）。機能から画面・進行役・他の機能・リモコンを呼ばない。連動は見張り（`StateWatcher`）が状態を見て `EventRemote` を押す。
 - 機能と部品の処理は、成功か理由つきの失敗を返す。待つものには締め切りを付け、分からないときは安全な側に倒す（マイクは開けない、アラームは鳴らす）。
