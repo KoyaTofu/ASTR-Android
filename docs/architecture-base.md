@@ -19,7 +19,7 @@
 
 5 つの層それぞれに、土台となるクラスを用意します。土台は `arch` パッケージに置き、1 クラス 1 ファイルに分けます。各機能のクラスは土台を継承するだけで、次の 4 つがそろいます。
 
-- 呼び出し元を付けて呼ぶ仕組み
+- 呼び出し元の種類
 - 呼び出しを 1 つずつ処理する仕組み
 - 状態の公開
 - 呼び出しの記録
@@ -39,7 +39,7 @@ flowchart TD
     C5["ConversationRepository など 4 つ"] -. 継承 .-> L5
 ```
 
-リモコンと機能は、共通の型を使います。Caller（呼び出し元）、Call（呼び出し 1 回分）、Receipt（受付票）、ConflictPolicy、CallLog です。
+リモコンと機能は、共通の型を使います。Caller（呼び出し元の種類）、Call（呼び出し 1 回分）、Receipt（受付票）、ConflictPolicy、CallLog です。
 
 ### ファイルの一覧
 
@@ -48,8 +48,8 @@ flowchart TD
 | 1. 呼び出し元 | `arch/caller/StateWatcher.kt` | 状態を見てリモコンを押す仕組みの土台。見る状態と押すボタンを決めれば使える |
 | 1. 呼び出し元 | `arch/caller/AstrViewModel.kt` | 画面の ViewModel の土台。UserRemote を持ち、受付票を画面の状態に変える |
 | 2. リモコン | `arch/remote/Remote.kt` | リモコンの土台。押されるたびに Call を作り、機能を呼んで記録する |
-| 2. リモコン | `arch/remote/Caller.kt` | 呼び出し元（ユーザー、AI、イベント） |
-| 2. リモコン | `arch/remote/Call.kt` | 呼び出し 1 回分（呼び出し元、操作の名前、入力、時刻、きっかけの Call） |
+| 2. リモコン | `arch/remote/Caller.kt` | 呼び出し元の種類（ユーザー、AI、イベント） |
+| 2. リモコン | `arch/remote/Call.kt` | 呼び出し 1 回分（呼び出し元の種類、操作の名前、入力、時刻、きっかけの Call） |
 | 2. リモコン | `arch/remote/Receipt.kt` | 受付票（実行した・断った・確認が要る・失敗した） |
 | 2. リモコン | `arch/remote/CallLog.kt` | 直近の呼び出しと受付票の記録。件数に上限を持つ |
 | 3. 機能 | `arch/feature/Feature.kt` | 機能の土台。状態の公開と、1 つずつ処理する窓口を持つ。状態は全部成功か全部取り消しで更新する |
@@ -67,7 +67,7 @@ flowchart TD
 
 ### リモコン（Remote）
 
-具体的なリモコンのボタンは、必ず `press` を通して機能を呼びます。呼び出し元と記録は、ここで必ず付きます。機能で何が起きても、受付票を返して記録します。
+具体的なリモコンのボタンは、必ず `press` を通して機能を呼びます。呼び出し元の種類と記録は、ここで必ず付きます。機能で何が起きても、受付票を返して記録します。
 
 ```kotlin
 // arch/remote/Remote.kt　リモコンの土台
@@ -312,7 +312,7 @@ flowchart TD
         D2["AstrDatabase（Room） / DataStore"]
     end
     呼び出し元 -- 押す --> リモコン
-    リモコン -- 呼び出し元つきで呼ぶ --> 機能
+    リモコン -- 呼び出し元の種類つきで呼ぶ --> 機能
     機能 -- 使う --> 部品
     機能 -- 使う --> データ
     機能 -. 状態を見る .-> 呼び出し元
@@ -329,8 +329,8 @@ flowchart TD
 | 呼び出し元 | AstrVoiceService | 常駐サービス（C3-5）。音声認識の結果を見て、UserRemote の「発言する」を押す |
 | 呼び出し元 | AlarmReceiver | Android のアラームを受けて EventRemote を押す。通知の操作も同じ形で受ける |
 | 呼び出し元 | EventWatcher | 状態の変化を見張り、機能を連動させる。返事待ちの締め切りも見る |
-| リモコン | UserRemote / AiRemote / EventRemote | 呼び出し元ごとの入口。AiRemote は LLM に渡す道具の説明も作る |
-| リモコン | Caller / Receipt / CallLog | 呼び出し元、受付票、直近の呼び出しの記録 |
+| リモコン | UserRemote / AiRemote / EventRemote | 呼び出し元の種類ごとの入口。AiRemote は LLM に渡す道具の説明も作る |
+| リモコン | Caller / Receipt / CallLog | 呼び出し元の種類、受付票、直近の呼び出しの記録 |
 | 機能 | ConversationFeature | 発言と返事を会話の状態に載せる。読み上げと会話の終わりも扱う（F1） |
 | 機能 | QuietModeFeature | 聞かないモードの開始・終了・時間割（F6） |
 | 機能 | AlarmFeature | アラーム、タイマー、この日だけの変更、あいさつの差し替え（F5） |
