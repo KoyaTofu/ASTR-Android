@@ -9,11 +9,14 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 
 ## ドキュメント
 
-文書の一覧は、ここにまとめています。設計の 2 つの文書には、冒頭に章ごとの目次があります。
+文書の一覧は、ここにまとめています。長い文書には、冒頭に章ごとの目次があります。
 
 | 文書 | 書いてあること | いつ読むか |
 | --- | --- | --- |
 | [AGENTS.md](AGENTS.md) | AI コーディングエージェント向けの指示（技術スタック、コマンド、規約）。`CLAUDE.md` はこれを読み込むだけ | エージェントは毎回読む。人間は決まりを確かめたいとき |
+| [docs/concept-mindmap.md](docs/concept-mindmap.md) | 構想のマインドマップで ◎ と × を付けた結果と、その後に決めたこと | ASTR が何を目指し、何をしないかを確かめたいとき |
+| [docs/user-scenarios.md](docs/user-scenarios.md) | 想定される使い方。はじめて使う日、一日の流れ、場面をまたぐ仕組み | 機能の目的や使われる場面を確かめたいとき |
+| [docs/features.md](docs/features.md) | 機能（F）、部品（C）、AI の道具（T）の番号つき一覧と、試作か後回しか | 仕様書を書くとき、番号で機能を指すとき |
 | [docs/architecture.md](docs/architecture.md) | アプリ全体の設計（ワンウェイデザインとリモコンデザイン、層、処理の例、失敗への備え、パッケージ） | 新しい機能を考えるとき、仕様書を書くとき |
 | [docs/architecture-base.md](docs/architecture-base.md) | 層ごとの土台クラスとファイルの置き場所、弱点への対策 | `arch/` の土台を作るとき、機能のクラスを作るとき |
 | [docs/ai-development.md](docs/ai-development.md) | AI 駆動開発の進め方と根拠、今後の懸念点 | 開発の進め方や、指示ファイルの書き方を変えるとき |
