@@ -9,9 +9,13 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 
 ## ドキュメント
 
-- [AGENTS.md](AGENTS.md): AI コーディングエージェント向けの指示（技術スタック、コマンド、規約）。`CLAUDE.md` はこれを読み込むだけです。
-- [docs/architecture.md](docs/architecture.md): アプリ全体の設計（リモコンと一方通行の考え方）
-- [docs/architecture-base.md](docs/architecture-base.md): 層ごとの土台クラスと、その弱点への対策
-- [docs/ai-development.md](docs/ai-development.md): AI 駆動開発の進め方と根拠、今後の懸念点
-- [docs/voice-wake-constraints.md](docs/voice-wake-constraints.md): 声かけで起動するための Android の制約
-- `docs/specs/`: 機能ごとの仕様書
+文書の一覧は、ここにまとめています。設計の 2 つの文書には、冒頭に章ごとの目次があります。
+
+| 文書 | 書いてあること | いつ読むか |
+| --- | --- | --- |
+| [AGENTS.md](AGENTS.md) | AI コーディングエージェント向けの指示（技術スタック、コマンド、規約）。`CLAUDE.md` はこれを読み込むだけ | エージェントは毎回読む。人間は決まりを確かめたいとき |
+| [docs/architecture.md](docs/architecture.md) | アプリ全体の設計（リモコンと一方通行の考え方、層、処理の例、失敗への備え、パッケージ） | 新しい機能を考えるとき、仕様書を書くとき |
+| [docs/architecture-base.md](docs/architecture-base.md) | 層ごとの土台クラスとファイルの置き場所、弱点への対策 | `arch/` の土台を作るとき、機能のクラスを作るとき |
+| [docs/ai-development.md](docs/ai-development.md) | AI 駆動開発の進め方と根拠、今後の懸念点 | 開発の進め方や、指示ファイルの書き方を変えるとき |
+| [docs/voice-wake-constraints.md](docs/voice-wake-constraints.md) | 声かけで起動するための Android の制約 | ウェイクワード、マイク、常駐サービスを扱うとき |
+| `docs/specs/` | 機能ごとの仕様書 | その機能を作るとき、直すとき |
