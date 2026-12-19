@@ -52,6 +52,12 @@ class StateWatcherTest {
         }
     }
 
+    // region 見張り同士の無限ループ防止
+
+    /**
+     * 確かめること：見張り同士が呼び合っても、連鎖の深さの上限で止まること。
+     * 成功の条件：実行された回数が深さ 0〜MAX_CHAIN の分（合計 MAX_CHAIN + 1 回）だけで、最後の記録が深さ MAX_CHAIN + 1 の Rejected。
+     */
     @Test
     fun watchersCallingEachOther_stopAtChainLimit() = runTest {
         PingPongWatcher(watcherScope()).start()
@@ -68,6 +74,14 @@ class StateWatcherTest {
         assertEquals(Remote.MAX_CHAIN + 1, last.call.depth)
     }
 
+    // endregion
+
+    // region 見張りの例外の受け止め
+
+    /**
+     * 確かめること：見張りの中で例外が出ても、報告して見張りを続けること。
+     * 成功の条件：1 回目の例外と 2 回目の漏れたキャンセルの 2 件が報告され、3 回目の変化は見張りが受け取る（seen が [3]）。
+     */
     @Test
     fun exceptionInWatcher_isReportedAndWatchingContinues() = runTest {
         val seen = mutableListOf<Int>()
@@ -93,6 +107,14 @@ class StateWatcherTest {
         assertEquals(listOf(3), seen)
     }
 
+    // endregion
+
+    // region 状態の変化の通知
+
+    /**
+     * 確かめること：中身の変わらない「実行した」では、見張りが動かないこと。
+     * 成功の条件：2 回目の受付票は Done だが、見張りが動いた回数は 1 回のまま。
+     */
     @Test
     fun doneWithoutStateChange_doesNotWakeWatcher() = runTest {
         var wakeCount = 0
@@ -114,4 +136,6 @@ class StateWatcherTest {
         assertEquals(Receipt.Done(Unit), receipt)
         assertEquals(1, wakeCount)
     }
+
+    // endregion
 }

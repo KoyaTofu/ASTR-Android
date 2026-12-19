@@ -41,6 +41,12 @@ class AstrViewModelTest {
         Dispatchers.resetMain()
     }
 
+    // region 受付票を画面の状態に変える
+
+    /**
+     * 確かめること：ViewModel がボタンを押すと、受付票が画面の状態に反映されること。
+     * 成功の条件：押したあと、lastCount が受付票の値 1 になる。
+     */
     @Test
     fun press_turnsReceiptIntoUiState() = runTest {
         val clock = FakeClock()
@@ -52,4 +58,6 @@ class AstrViewModelTest {
 
         assertEquals(1, viewModel.lastCount.value)
     }
+
+    // endregion
 }

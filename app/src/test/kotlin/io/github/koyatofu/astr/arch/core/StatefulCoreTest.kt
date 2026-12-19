@@ -8,6 +8,12 @@ class StatefulCoreTest {
         fun flip() = update { !it }
     }
 
+    // region 状態の公開
+
+    /**
+     * 確かめること：部品が状態を書き換えると、公開している state に反映されること。
+     * 成功の条件：flip のあと、state の値が false から true になる。
+     */
     @Test
     fun update_changesPublishedState() {
         val toggle = Toggle()
@@ -16,4 +22,6 @@ class StatefulCoreTest {
 
         assertEquals(true, toggle.state.value)
     }
+
+    // endregion
 }
