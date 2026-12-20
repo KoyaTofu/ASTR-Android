@@ -50,6 +50,8 @@ data class FinishedReply(
 /**
  * 話者。リモコンの呼び出し元の種類（Caller）と同じ呼び方にそろえる。
  *
+ * 議事録に保存するための型。AI に送るときは、PromptBuilder が API の呼び方（LlmMessage.Role）に変換する。
+ *
  * 値の名前を文字で DB に保存する。名前を変えるときは移行が要る。
  */
 enum class Speaker { USER, AI }
