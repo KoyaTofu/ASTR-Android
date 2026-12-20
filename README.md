@@ -24,4 +24,5 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 | [docs/ai-development.md](docs/ai-development.md) | AI 駆動開発の進め方と根拠、今後の懸念点 | 開発の進め方や、指示ファイルの書き方を変えるとき |
 | [docs/voice-wake-constraints.md](docs/voice-wake-constraints.md) | 声かけで起動するための Android の制約 | ウェイクワード、マイク、常駐サービスを扱うとき |
 | [docs/guides/api-key.md](docs/guides/api-key.md) | 会話に使う Claude の API キーの作り方と扱い方。アプリの設定画面からリンクする | API キーを用意するとき、作り直すとき |
+| [docs/guides/device-test.md](docs/guides/device-test.md) | CI が作るデバッグ版の APK を実機に入れる手順と、署名の鍵のそろえ方 | 実機で試すとき |
 | `docs/specs/` | 機能ごとの仕様書 | その機能を作るとき、直すとき |
