@@ -19,6 +19,7 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 | [docs/features.md](docs/features.md) | 機能（F）、部品（C）、AI の道具（T）の番号つき一覧と、試作か後回しか | 仕様書を書くとき、番号で機能を指すとき |
 | [docs/architecture.md](docs/architecture.md) | アプリ全体の設計（ワンウェイデザインとリモコンデザイン、層、処理の例、失敗への備え、パッケージ） | 新しい機能を考えるとき、仕様書を書くとき |
 | [docs/architecture-base.md](docs/architecture-base.md) | 層ごとの土台クラスとファイルの置き場所、弱点への対策 | `arch/` の土台を作るとき、機能のクラスを作るとき |
+| [docs/data-tables.md](docs/data-tables.md) | データの表の列、項目名と列名の付け方、値の保存の形 | 仕様書でデータベースや設定の形を決めるとき |
 | [docs/testing.md](docs/testing.md) | テストの種類と置き場所、仕様書の項目とテストを結ぶ番号、テストコードの書き方 | テストを書くとき、仕様書にテストの項目を書くとき |
 | [docs/ai-development.md](docs/ai-development.md) | AI 駆動開発の進め方と根拠、今後の懸念点 | 開発の進め方や、指示ファイルの書き方を変えるとき |
 | [docs/voice-wake-constraints.md](docs/voice-wake-constraints.md) | 声かけで起動するための Android の制約 | ウェイクワード、マイク、常駐サービスを扱うとき |

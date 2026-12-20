@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -45,6 +46,11 @@ android {
         compose = true
     }
 
+    testOptions {
+        // Room の表を Robolectric の上で確かめるため、Android のリソースをテストに含める
+        unitTests.isIncludeAndroidResources = true
+    }
+
     lint {
         warningsAsErrors = true
         abortOnError = true
@@ -64,6 +70,11 @@ kotlin {
         allWarningsAsErrors.set(true)
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
+}
+
+room {
+    // 表の形を書き出し、変えたときに移行の処理を書けるようにする
+    schemaDirectory("$projectDir/schemas")
 }
 
 ktlint {
@@ -87,6 +98,12 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
 
+    implementation(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.datastore.preferences)
+
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
 }
