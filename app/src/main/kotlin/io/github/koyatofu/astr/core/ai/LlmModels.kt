@@ -22,7 +22,14 @@ data class LlmRequest(
 /** 指示の一部。[cached] なら、この塊の終わりにキャッシュの印を付ける。 */
 data class PromptBlock(val text: String, val cached: Boolean = false)
 
+/** AI に送る会話の 1 件。 */
 data class LlmMessage(val role: Role, val text: String) {
+    /**
+     * Messages API の `role` の値。API の呼び方に合わせた送るための型。
+     *
+     * 議事録に保存する話者（`Speaker`）とは分けている。保存の形と API の形の片方を変えても、
+     * もう片方が壊れないようにするため。議事録から送るものを作るときに変換する。
+     */
     enum class Role { USER, ASSISTANT }
 }
 
