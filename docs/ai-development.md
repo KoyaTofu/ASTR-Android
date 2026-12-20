@@ -6,15 +6,55 @@
 
 ## 結論
 
-役割ごとにエージェントを分ける方式（PM・設計・実装・QA を別々のエージェントにする）は採りません。**1 つのセッションが「仕様 → 調査・計画 → 実装 → 検証」を通して行います。** レビューだけを別のコンテキストに任せ、マージは人間が決めます。
+役割ごとにエージェントを分ける方式（PM・設計・実装・QA を別々のエージェントにする）は採りません。**1 つのセッションが「認識合わせ → 仕様 → 調査・計画 → 実装 → 検証」を通して行います。** レビューだけを別のコンテキストに任せます。人はコードを読まず、言葉・例・判断で AI と認識を合わせます（2026-12-20 から。「依頼と認識合わせ」の節）。
 
 | 段階 | やること | 担当 |
 | --- | --- | --- |
-| 仕様 | Claude に質問してもらいながら要件を固め、`docs/specs/<機能名>.md` にする | 人間 + Claude |
-| 調査・計画 | 新しいセッションで仕様書を渡し、プランモードで方針を確認する | Claude（人間が方針を確認） |
+| 認識合わせ | 人が目的と場面を依頼し、Claude が認識合わせシートで復唱する。人は例と言葉を直す | 人間 + Claude |
+| 仕様 | 合わせた内容を `docs/specs/<機能名>.md` にする | Claude |
+| 調査・計画 | 仕様書をもとに方針を決める。後から変えにくいことは認識合わせシートで人が確認済み | Claude |
 | 実装・検証 | テストとビルドが通るまで自分で直す。バグ修正は失敗テストから | Claude |
 | レビュー | `reviewer` サブエージェントか `/code-review` で、仕様書と差分を照合する | 書いた本人ではないコンテキスト |
-| 承認 | PR を読んでマージする | 人間 |
+| マージ | 画面のない PR は CI とレビュー役が通ればマージする。画面や動きが変わる PR と、保存データの形・権限・新しいライブラリ・お金に関わる PR は、人の OK の後にマージする | Claude（一部は人間の OK の後） |
+| 承認 | リリース、署名鍵、ストアの操作 | 人間 |
+
+## 依頼と認識合わせ
+
+2026-12-20 に、人がコードを読む進め方をやめました。手順は [依頼と認識合わせ](alignment.md) に、言葉は [用語集](glossary.md) に、判断は [判断の記録](decisions.md) にあります。ここでは、そう決めた理由を残します。
+
+### ここまでの実績
+
+基本の会話の仕様（PR 9）から PR 15 までに、人がした指摘や質問はおよそ 25 件でした。種類ごとの内訳は次のとおりです。
+
+| 種類 | 件数の目安 | 例 |
+| --- | --- | --- |
+| 言葉の意味 | 7 | 「キー」→「API キー」、「段階」→「動作状態」、「記録」を使わない |
+| 書き方の決まり | 7 | 表の列、項目名と列名の付け方 |
+| 将来の使われ方からくるデータの形 | 5 | 会話セッション、就寝意思を保存しない |
+| 暮らしの場面 | 3 | 電話で途切れたとき |
+| コードの形 | 2 | Entity を 1 ファイルずつに |
+| 進め方 | 1 | PR の大きさ |
+
+- コードの誤りを指した指摘は、ほぼありませんでした。そこはテスト、CI、レビュー役が受け持てていました。
+- 言葉と書き方の指摘は、一度決めると次から効きました。`docs/data-tables.md` に移した後は、同じ指摘は出ていません。
+- 多くは作った後の PR で見つかり、PR 10 は直しのコミットが 20 近くに増えました。
+
+人はコードを読んでいたのではなく、コードや文書を手がかりに、AI との言葉のずれを探していたと言えます。そこで、この確認を作る前の認識合わせシートに移しました。
+
+### 設計手法の歴史から
+
+道具が何かを肩代わりするたびに、それは設計から消え、次に詰まる所が設計の中心になってきました。
+
+| 時代 | 機械が引き受けたこと | 設計の中心 |
+| --- | --- | --- |
+| 機械語・アセンブリ | なし | 命令の順番 |
+| 高級言語 | 命令とレジスタの割り当て | 処理の構造（構造化プログラミング、モジュール化） |
+| GC・オブジェクト指向 | メモリの管理 | 責任の分け方 |
+| ライブラリ・ネット | よくある部品、作り直しのコスト | 何を作るか、共通の言葉、例（アジャイル、DDD、BDD、ADR） |
+| AI | コードを書くこと | 言葉、例、判断の理由 |
+
+- 人はコンパイラの出力を読みません。翻訳が決まった規則で行われ、テストで確かめられるからです。AI も同じ位置に置けますが、AI は決まっていない所を推測で埋めます。そのため、言葉と例の重みが今まで以上に大きくなります。
+- 2025 年ごろから「仕様駆動開発」が出てきましたが、まだ定まった手法ではありません。長い仕様書を人が読み切れない、という弱点も報告されています。ASTR では、人が読むものを言葉・例・判断に絞ります。
 
 ## なぜ役割分担型をやめるのか
 
@@ -75,8 +115,8 @@ AGENTS.md の「文書の書き方」は、2026-12-19 に人間が集めた 5 �
 
 ## 人間が覚えておくと良い Claude Code の操作
 
-- 新機能: 「仕様が固まるまで質問して `docs/specs/<機能名>.md` に書いて」と頼み、実装は新しいセッションで始める。
-- 大きな変更はプランモード（Shift+Tab）で方針を確認してから進める。
+- 新機能: 目的と場面を数行で頼み、返ってきた認識合わせシートの例と言葉を直す。不具合は「〇〇したら、△△になった。□□になってほしかった」の形で伝える。
+- 自分で Claude Code を動かして大きな変更を頼むときは、プランモード（Shift+Tab）で方針を見てから進めてもよい。
 - 関係のない作業に移るときは `/clear`。2 回直しても違うときも `/clear` して頼み直す。
 - 実装後のレビューは「reviewer で仕様書と照合して」か `/code-review`。
 - 並行作業は `claude -w <名前>`（worktree）かクラウドセッション。
@@ -120,6 +160,11 @@ Anthropic の各チームの使い方として、次のような例が紹介さ�
 - [Configure permissions](https://code.claude.com/docs/en/permissions)
 - [How Anthropic teams use Claude Code](https://claude.com/resources/articles/how-anthropic-teams-use-claude-code)
 - [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)
+- [Brooks: No Silver Bullet（1986）](https://worrydream.com/refs/Brooks_1986_-_No_Silver_Bullet.pdf)
+- [Nygard: Documenting Architecture Decisions（2011）](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)
+- [Fowler: Ubiquitous Language](https://martinfowler.com/bliki/UbiquitousLanguage.html)
+- [Thoughtworks Technology Radar: spec-driven development](https://www.thoughtworks.com/radar/techniques/spec-driven-development)
+- [Böckeler: Understanding Spec-Driven Development（2025）](https://www.martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html)
 - [Using CLAUDE.md files](https://claude.com/resources/articles/using-claude-md-files)
 - [AGENTS.md](https://agents.md/) / [Codex の AGENTS.md ガイド](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 - [Android Studio: AGENTS.md でエージェントをカスタマイズ](https://developer.android.com/studio/gemini/agent-files)
