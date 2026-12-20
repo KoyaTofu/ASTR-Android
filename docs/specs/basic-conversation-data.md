@@ -28,7 +28,7 @@
 | 列 | 中身 |
 | --- | --- |
 | キー | 主キー、外部キー、一意（同じ値を許さない）、索引（探すのを速くする）。索引が複数の列にまたがるときは、同じ番号を付ける（例：索引 1） |
-| 項目名 | 日本語の名前（論理名） |
+| 項目名 | 日本語の名前（論理名）。名詞の形で書く。番号は「ID」、時刻は「日時」と書く |
 | 列名 | データベースや DataStore での名前（物理名） |
 | 型 | `INTEGER`、`TEXT` など、保存するときの型 |
 | 空 | 空（NULL）を許すか。○ なら許す |
@@ -45,11 +45,11 @@
 
 | キー | 項目名 | 列名 | 型 | 空 | 初期値 | ルール |
 | --- | --- | --- | --- | --- | --- | --- |
-| 主キー | 会話の番号 | id | INTEGER | | 自動採番 | |
-| 一意 | 日付 | day | TEXT | | – | どの日の会話か（4 時区切り） |
-| | 要約 | summary | TEXT | ○ | 空 | この会話の議事録のうち、最初の行から「要約した範囲」の行までを、AI が短くまとめた文。AI に送るときは、その行までの代わりにこれを送る。ほかの日の会話は入れない |
-| | 要約した範囲 | summarized_until | INTEGER | ○ | 空 | 要約に入れた最後の議事録の行の messages.id。この会話の行だけを指す |
-| | 作った時刻 | created_at | INTEGER | | – | 行を作った時刻 |
+| 主キー | 会話 ID | id | INTEGER | | 自動採番 | |
+| 一意 | 会話日 | day | TEXT | | – | どの日の会話か（4 時区切り） |
+| | 要約 | summary | TEXT | ○ | 空 | この会話の議事録のうち、最初の行から「要約済み議事録 ID」の行までを、AI が短くまとめた文。AI に送るときは、その行までの代わりにこれを送る。ほかの日の会話は入れない |
+| | 要約済み議事録 ID | summarized_until | INTEGER | ○ | 空 | 要約に入れた最後の議事録の行の messages.id。この会話の行だけを指す |
+| | 作成日時 | created_at | INTEGER | | – | 行を作った時刻 |
 
 - summary と summarized_until は、必ず一緒に書き換えます（TEST-CONV-30）。
 - summarized_until は、同じ会話の議事録の行を指します。そうでなければ、どちらも書き換えずに失敗を返します。
@@ -60,16 +60,16 @@
 
 | キー | 項目名 | 列名 | 型 | 空 | 初期値 | ルール |
 | --- | --- | --- | --- | --- | --- | --- |
-| 主キー | 行の番号 | id | INTEGER | | 自動採番 | |
-| 外部キー、索引 1 | 会話の番号 | conversation_id | INTEGER | | – | conversations.id |
-| 索引 1 | 時刻 | created_at | INTEGER | | – | 発言した時刻。返事では、返事を待ち始めた時刻 |
-| | 話し手 | speaker | TEXT | | – | `USER`（ユーザー）か `TWIN`（双子） |
-| | 入力の種類 | input | TEXT | | – | `VOICE`（声）か `TEXT`（テキスト）。返事では、声の会話中だったか |
-| | 中身 | text | TEXT | | – | 止めた返事も、届いた全文を入れる。返事待ちの間は空文字 |
+| 主キー | 議事録 ID | id | INTEGER | | 自動採番 | |
+| 外部キー、索引 1 | 会話 ID | conversation_id | INTEGER | | – | conversations.id |
+| 索引 1 | 作成日時 | created_at | INTEGER | | – | 発言した時刻。返事では、返事を待ち始めた時刻 |
+| | 話者 | speaker | TEXT | | – | `USER`（ユーザー）か `TWIN`（双子） |
+| | 入力種別 | input | TEXT | | – | `VOICE`（声）か `TEXT`（テキスト）。返事では、声の会話中だったか |
+| | 本文 | text | TEXT | | – | 止めた返事も、届いた全文を入れる。返事待ちの間は空文字 |
 | | 状態 | status | TEXT | | – | `PENDING`（返事待ち）、`OK`（成功）、`CUT`（途中で止まった）、`FAILED`（失敗） |
-| | 失敗の原因 | failure | TEXT | ○ | 空 | 状態が `FAILED` のときだけ入れる。値は下の表 |
-| | 添付あり | has_attachments | INTEGER | | 0（なし） | 0 か 1。今は常に 0 |
-| | 終わりのあいさつ | farewell | TEXT | ○ | 空 | T-1 で終えた返事だけに入る。`SLEEP`（寝る）か `NOT_SLEEP`（寝ない） |
+| | 失敗原因 | failure | TEXT | ○ | 空 | 状態が `FAILED` のときだけ入れる。値は下の表 |
+| | 添付有無 | has_attachments | INTEGER | | 0（なし） | 0 か 1。今は常に 0 |
+| | 就寝意思 | farewell | TEXT | ○ | 空 | T-1 で終えた返事だけに入る。`SLEEP`（寝る）か `NOT_SLEEP`（寝ない） |
 
 - 索引 1 は（conversation_id、created_at）の組です。議事録はいつも「この会話を時刻の順に」読むためです。
 - 「返事待ち」の行は、返事を待ち始めたときに作ります。起動時にこれが残っていたら、予備の文と原因を入れて失敗で閉じます（TEST-CONV-29）。
@@ -96,14 +96,14 @@ AI を 1 回呼ぶごとに 1 行です。
 
 | キー | 項目名 | 列名 | 型 | 空 | 初期値 | ルール |
 | --- | --- | --- | --- | --- | --- | --- |
-| 主キー | 行の番号 | id | INTEGER | | 自動採番 | |
-| 索引 | 時刻 | created_at | INTEGER | | – | AI を呼んだ時刻 |
-| | 目的 | purpose | TEXT | | – | `CONVERSATION`（会話の返事）、`SUMMARY`（要約）、`API_KEY_CHECK`（API キーの確認） |
-| | モデル | model | TEXT | | – | 使ったモデルの名前。例：`claude-haiku-5-5` |
-| | 入力 | input_tokens | INTEGER | | – | 入力のトークン数。0 以上 |
-| | 出力 | output_tokens | INTEGER | | – | 出力のトークン数。0 以上 |
-| | キャッシュの書き込み | cache_write_tokens | INTEGER | | – | キャッシュに書き込んだトークン数。0 以上 |
-| | キャッシュの読み込み | cache_read_tokens | INTEGER | | – | キャッシュから読み込んだトークン数。0 以上 |
+| 主キー | 使用量 ID | id | INTEGER | | 自動採番 | |
+| 索引 | 呼び出し日時 | created_at | INTEGER | | – | AI を呼んだ時刻 |
+| | 用途 | purpose | TEXT | | – | `CONVERSATION`（会話の返事）、`SUMMARY`（要約）、`API_KEY_CHECK`（API キーの確認） |
+| | モデル名 | model | TEXT | | – | 使ったモデルの名前。例：`claude-haiku-5-5` |
+| | 入力トークン数 | input_tokens | INTEGER | | – | 入力のトークン数。0 以上 |
+| | 出力トークン数 | output_tokens | INTEGER | | – | 出力のトークン数。0 以上 |
+| | キャッシュ書き込みトークン数 | cache_write_tokens | INTEGER | | – | キャッシュに書き込んだトークン数。0 以上 |
+| | キャッシュ読み込みトークン数 | cache_read_tokens | INTEGER | | – | キャッシュから読み込んだトークン数。0 以上 |
 | | 費用 | cost_micro_usd | INTEGER | | – | そのときの単価で計算した費用。100 万分の 1 ドル単位（1 ドルなら 1,000,000） |
 
 - 索引は created_at です。今月の合計を、月の初め以後の行だけで数えるためです。
@@ -118,26 +118,26 @@ DataStore に置きます。画面で変えられるのは、今は API キー�
 
 | 項目名 | キー名 | 型 | 空 | 初期値 | ルール |
 | --- | --- | --- | --- | --- | --- |
-| API キー（初期化ベクトル） | api_key_iv | TEXT | ○ | 空 | 暗号化に使った値（Base64）。API キーと一緒に入れて一緒に消す |
-| API キー（暗号文） | api_key_data | TEXT | ○ | 空 | 暗号化した API キー（Base64）。空なら API キーなし |
-| モデル | model | TEXT | ○ | `claude-haiku-5-5` | Messages API に渡すモデルの名前 |
-| 単価：入力 | price_input_micro_usd | INTEGER | ○ | 100,000 | 100 万トークンあたり、100 万分の 1 ドル単位（0.10 ドル） |
-| 単価：出力 | price_output_micro_usd | INTEGER | ○ | 500,000 | 同上（0.50 ドル） |
-| 単価：キャッシュの書き込み | price_cache_write_micro_usd | INTEGER | ○ | 125,000 | 同上（0.125 ドル） |
-| 単価：キャッシュの読み込み | price_cache_read_micro_usd | INTEGER | ○ | 10,000 | 同上（0.01 ドル） |
-| 日の区切り | day_boundary_hour | INTEGER | ○ | 4 | 0〜23 時 |
-| 無言で聞くのをやめるまで | silence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
-| 最初の文の締め切り | first_sentence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
-| 文の間の締め切り | sentence_gap_timeout_seconds | INTEGER | ○ | 10 | 秒 |
-| 全体の締め切り | reply_timeout_seconds | INTEGER | ○ | 60 | 秒 |
-| 返事の長さの上限（声の会話中） | max_tokens_voice | INTEGER | ○ | 1,024 | トークン数 |
-| 返事の長さの上限（それ以外） | max_tokens_text | INTEGER | ○ | 4,096 | トークン数 |
+| API キー初期化ベクトル | api_key_iv | TEXT | ○ | 空 | 暗号化に使った値（Base64）。API キーと一緒に入れて一緒に消す |
+| API キー暗号文 | api_key_data | TEXT | ○ | 空 | 暗号化した API キー（Base64）。空なら API キーなし |
+| モデル名 | model | TEXT | ○ | `claude-haiku-5-5` | Messages API に渡すモデルの名前 |
+| 入力単価 | price_input_micro_usd | INTEGER | ○ | 100,000 | 100 万トークンあたり、100 万分の 1 ドル単位（0.10 ドル） |
+| 出力単価 | price_output_micro_usd | INTEGER | ○ | 500,000 | 同上（0.50 ドル） |
+| キャッシュ書き込み単価 | price_cache_write_micro_usd | INTEGER | ○ | 125,000 | 同上（0.125 ドル） |
+| キャッシュ読み込み単価 | price_cache_read_micro_usd | INTEGER | ○ | 10,000 | 同上（0.01 ドル） |
+| 日区切り時刻 | day_boundary_hour | INTEGER | ○ | 4 | 0〜23 時 |
+| 無言待ち時間 | silence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
+| 初回文締め切り | first_sentence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
+| 文間締め切り | sentence_gap_timeout_seconds | INTEGER | ○ | 10 | 秒 |
+| 返事全体締め切り | reply_timeout_seconds | INTEGER | ○ | 60 | 秒 |
+| 声の会話時最大トークン数 | max_tokens_voice | INTEGER | ○ | 1,024 | トークン数 |
+| 通常時最大トークン数 | max_tokens_text | INTEGER | ○ | 4,096 | トークン数 |
 | そのまま送る往復数 | raw_turns | INTEGER | ○ | 20 | 1 以上 |
-| まとめる往復数 | fold_turns | INTEGER | ○ | 10 | 1 以上。そのまま送る往復数がこれを足した数になったら、古いこの数だけを要約に回す |
-| 月の目安額 | monthly_budget_yen | INTEGER | ○ | 500 | 円 |
-| 換算率 | yen_per_usd | INTEGER | ○ | 150 | 1 ドルあたりの円 |
-| 80% の知らせを出した月 | budget_notice_80_month | TEXT | ○ | 空 | `2026-12` の形。同じ月には 2 回出さない |
-| 100% の知らせを出した月 | budget_notice_100_month | TEXT | ○ | 空 | 同上 |
+| 要約往復数 | fold_turns | INTEGER | ○ | 10 | 1 以上。そのまま送る往復数がこれを足した数になったら、古いこの数だけを要約に回す |
+| 月間目安額 | monthly_budget_yen | INTEGER | ○ | 500 | 円 |
+| 円換算率 | yen_per_usd | INTEGER | ○ | 150 | 1 ドルあたりの円 |
+| 80% 通知済み月 | budget_notice_80_month | TEXT | ○ | 空 | `2026-12` の形。同じ月には 2 回出さない |
+| 100% 通知済み月 | budget_notice_100_month | TEXT | ○ | 空 | 同上 |
 
 - 単価は、2026 年 12 月の公式の料金表の値です。入力が 10 万トークンを超えると単価が上がりますが、ASTR はそこまで送らないので扱いません。
 - キャッシュの書き込みは、5 分のキャッシュの単価（入力の 1.25 倍）です。
