@@ -18,7 +18,6 @@
     <string name="settings_api_key_rejected">API キーが正しくないみたい。保存していません。</string>
     <string name="settings_api_key_no_network">つながらないので確かめられませんでした。保存していません。</string>
     <string name="settings_api_key_unchecked">今は確かめられませんでした。少し待ってから、もう一度押してください。保存していません。</string>
-    <string name="settings_clipboard_cleared">クリップボードを空にしました。</string>
     <string name="settings_clear_title">API キーを消しますか？</string>
     <string name="settings_clear_text">消すと、入れ直すまで会話できなくなります。</string>
     <string name="settings_clear_confirm">消す</string>

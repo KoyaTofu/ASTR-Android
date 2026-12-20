@@ -80,8 +80,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onApiKeyInput(text: String) = _uiState.update {
-        // 中身が変わったときだけ、クリップボードの知らせを消す
-        if (text == it.apiKeyInput) it else it.copy(apiKeyInput = text, clipboardCleared = false)
+        it.copy(apiKeyInput = text)
     }
 
     fun onToggleApiKeyVisible() = _uiState.update { it.copy(apiKeyVisible = !it.apiKeyVisible) }
@@ -108,7 +107,7 @@ class SettingsViewModel @Inject constructor(
 
     /** 画面がクリップボードを空にしたら呼ぶ。 */
     fun onClipboardCleared() = _uiState.update {
-        it.copy(clipboardClearRequested = false, clipboardCleared = true)
+        it.copy(clipboardClearRequested = false)
     }
 
     fun onClearApiKeyClick() = _uiState.update { it.copy(confirmingClear = true) }
@@ -116,7 +115,7 @@ class SettingsViewModel @Inject constructor(
     fun onClearApiKeyDismiss() = _uiState.update { it.copy(confirmingClear = false) }
 
     fun onClearApiKeyConfirm() {
-        _uiState.update { it.copy(confirmingClear = false, clipboardCleared = false) }
+        _uiState.update { it.copy(confirmingClear = false) }
         press({ clearApiKey() }) { receipt ->
             if (receipt is Receipt.Failed) _uiState.update { it.copy(saveFailed = true) }
         }

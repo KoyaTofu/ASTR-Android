@@ -17,8 +17,6 @@ data class SettingsUiState(
     val checking: Boolean = false,
     /** 保存できたので、画面にクリップボードを空にしてほしい。空にしたら false に戻す。 */
     val clipboardClearRequested: Boolean = false,
-    /** クリップボードを空にしたことを知らせる。 */
-    val clipboardCleared: Boolean = false,
     /** API キーを消す前の確認を出している。 */
     val confirmingClear: Boolean = false,
     /** 保存や読み込みが失敗した。 */

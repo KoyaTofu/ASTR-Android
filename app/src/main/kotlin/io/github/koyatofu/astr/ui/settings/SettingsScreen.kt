@@ -211,7 +211,6 @@ private fun ApiKeySection(uiState: SettingsUiState, actions: SettingsActions) {
         } else {
             ApiKeyInput(uiState, actions)
         }
-        if (uiState.clipboardCleared) Text(stringResource(R.string.settings_clipboard_cleared))
         Links(API_KEY_LINKS)
     }
 }

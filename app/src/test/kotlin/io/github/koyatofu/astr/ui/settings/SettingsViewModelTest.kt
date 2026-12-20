@@ -81,7 +81,6 @@ class SettingsViewModelTest {
 
         vm.onClipboardCleared()
         assertFalse(vm.uiState.value.clipboardClearRequested)
-        assertTrue(vm.uiState.value.clipboardCleared)
     }
 
     /**
