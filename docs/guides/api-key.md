@@ -23,7 +23,7 @@ ASTR は、会話の返事を Anthropic の Claude（Claude Haiku 5.5）に考�
 アカウントの作成、クレジットの購入、API キーの発行は、公式の案内に沿って進めてください。
 
 - [API キーの作り方](https://platform.claude.com/docs/get-api-key)
-- [クレジットの買い方](https://support.claude.com/en/articles/8977456-api-credits)
+- [クレジットの買い方](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-api-usage)
 
 作るときは、次の点に気をつけます。
 
@@ -51,7 +51,7 @@ ASTR は、会話の返事を Anthropic の Claude（Claude Haiku 5.5）に考�
 
 ## 5. 費用の目安
 
-- 1 日 30 分ほど話すと、月に約 1.3 ドル（約 200 円）です（2026 年 12 月の料金で計算）。長く話すほど増えます。
+- 1 日 30 分ほど話すと、月に約 1.3 ドル（約 200 円）です（2026 年 12 月の料金での見込み。実機で測って直します）。長く話すほど増えます。
 - 月の支出上限は、この数倍の 5 ドルくらいが目安です。
 - 使った量と残高は、Console の Billing の画面で確かめられます。
 - 買ったクレジットは購入日から 1 年で失効し、延ばせません。使い切れなかった分は使えなくなるので、少しずつ買うのがおすすめです（[公式の説明](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-api-usage)）。
