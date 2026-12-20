@@ -70,7 +70,10 @@ class AnthropicLlmClient @Inject constructor(
     }
 
     override suspend fun checkApiKey(apiKey: ApiKey, model: String): ApiKeyCheck {
-        val call = newCall(apiKey) { url(baseUrl.resolve("v1/models/$model")!!) }
+        // モデル名は設定の値で、将来は外から取ってくることもある。
+        // パスの区切りなどが混ざってもほかの場所を指さないよう、1 つの区切りとして入れる。
+        val url = baseUrl.newBuilder().addPathSegments("v1/models").addPathSegment(model).build()
+        val call = newCall(apiKey) { url(url) }
             ?: return ApiKeyCheck.Invalid(BAD_KEY)
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }

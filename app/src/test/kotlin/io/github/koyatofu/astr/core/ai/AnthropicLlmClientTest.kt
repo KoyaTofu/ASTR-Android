@@ -217,6 +217,20 @@ class AnthropicLlmClientTest {
     }
 
     /**
+     * 番号：TEST-CONV-21
+     * 確かめること：モデル名にパスの区切りが混ざっても、Models API のほかの場所を指さないこと。
+     * 成功の条件：`/` を含むモデル名が、1 つの区切りとして符号化されて送られる。
+     */
+    @Test
+    fun checkApiKey_modelWithSlash_isOneEncodedSegment() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body("{}").build())
+
+        client.checkApiKey(apiKey, "../files")
+
+        assertEquals("/v1/models/..%2Ffiles", server.takeRequest().url.encodedPath)
+    }
+
+    /**
      * 番号：TEST-CONV-31
      * 確かめること：失敗の説明の文と、API キーを文字にしたものに、API キーが出てこないこと。
      * 成功の条件：401 の失敗の説明と ApiKey の文字に、API キーの値が含まれない。
