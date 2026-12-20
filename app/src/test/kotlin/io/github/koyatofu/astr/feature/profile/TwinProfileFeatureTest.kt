@@ -5,18 +5,13 @@ import io.github.koyatofu.astr.arch.remote.CallLog
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.ApiKey
 import io.github.koyatofu.astr.core.ai.ApiKeyCheck
-import io.github.koyatofu.astr.core.ai.LlmClient
-import io.github.koyatofu.astr.core.ai.LlmEvent
+import io.github.koyatofu.astr.core.ai.FakeLlmClient
 import io.github.koyatofu.astr.core.ai.LlmFailure
-import io.github.koyatofu.astr.core.ai.LlmRequest
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.settings.AstrSettings
 import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
 import io.github.koyatofu.astr.remote.UserRemote
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,7 +92,7 @@ class TwinProfileFeatureTest {
      */
     @Test
     fun saveApiKey_checkTooSlow_notSaved() = runTest {
-        llm.delaySeconds = 25
+        llm.delay = 25.seconds
 
         remote.saveApiKey(ApiKey("sk-ant-test-1234"))
 
@@ -259,19 +254,4 @@ class TwinProfileFeatureTest {
     }
 
     // endregion
-
-    /** API キーの確認の結果を決めておける AI。返事の流れは使わない。 */
-    private class FakeLlmClient : LlmClient {
-        var result: ApiKeyCheck = ApiKeyCheck.Valid
-        var delaySeconds = 0
-        val checkedKeys = mutableListOf<ApiKey>()
-
-        override fun stream(apiKey: ApiKey, request: LlmRequest): Flow<LlmEvent> = emptyFlow()
-
-        override suspend fun checkApiKey(apiKey: ApiKey, model: String): ApiKeyCheck {
-            checkedKeys += apiKey
-            delay(delaySeconds.seconds)
-            return result
-        }
-    }
 }

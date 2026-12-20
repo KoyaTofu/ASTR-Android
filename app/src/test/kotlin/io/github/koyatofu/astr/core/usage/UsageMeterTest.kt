@@ -2,20 +2,16 @@ package io.github.koyatofu.astr.core.usage
 
 import io.github.koyatofu.astr.arch.FakeClock
 import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
+import io.github.koyatofu.astr.data.usage.FakeUsageRepository
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.data.usage.UsageRecord
-import io.github.koyatofu.astr.data.usage.UsageRepository
-import io.github.koyatofu.astr.data.usage.UsageTotal
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -58,8 +54,8 @@ class UsageMeterTest {
      */
     @Test
     fun observeMonth_sumsCallsCostAndYen() = runTest {
-        usage.records += record(at(2026, 12, 1, 0), 1_000_000)
-        usage.records += record(at(2026, 12, 20, 8), 2_000_000)
+        usage.add(record(at(2026, 12, 1, 0), 1_000_000))
+        usage.add(record(at(2026, 12, 20, 8), 2_000_000))
 
         val month = meter.observeMonth(meter.currentMonth()).first()
 
@@ -73,7 +69,7 @@ class UsageMeterTest {
      */
     @Test
     fun newMonth_startsFromZeroAtLocalMidnight() = runTest {
-        usage.records += record(at(2026, 12, 31, 23), 1_000_000)
+        usage.add(record(at(2026, 12, 31, 23), 1_000_000))
         clock.now = at(2027, 1, 1, 0)
 
         val month = meter.observeMonth(meter.currentMonth()).first()
@@ -87,19 +83,4 @@ class UsageMeterTest {
 
     private fun record(at: Instant, cost: Long) =
         UsageRecord(at, UsagePurpose.CONVERSATION, "claude-haiku-5-5", TokenCounts(), cost)
-
-    private class FakeUsageRepository : UsageRepository {
-        val records = mutableListOf<UsageRecord>()
-
-        override suspend fun add(record: UsageRecord): Result<Unit> {
-            records += record
-            return Result.success(Unit)
-        }
-
-        override fun observeTotal(since: Instant): Flow<UsageTotal> = MutableStateFlow(records)
-            .map { list ->
-                val counted = list.filter { it.createdAt >= since }
-                UsageTotal(counted.size, counted.sumOf { it.costMicroUsd })
-            }
-    }
 }
