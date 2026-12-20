@@ -69,7 +69,10 @@ enum class FailureCause {
     API_KEY_REJECTED,
     NO_CREDIT,
     SPEND_LIMIT,
-    BROKEN_RESPONSE
+    BROKEN_RESPONSE,
+
+    /** 返事を待つ間にアプリが終了した。起動時に返事待ちの行を閉じるときに使う。 */
+    INTERRUPTED
 }
 
 /** T-1 で会話を終えたときの、寝る意思のあり・なし。 */

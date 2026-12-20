@@ -182,12 +182,12 @@ class OfflineFirstConversationRepositoryTest {
         say(conversation.id, "発言")
         say(conversation.id, "", MessageStatus.PENDING)
 
-        val closed = repository.failPendingReplies(FailureCause.DEADLINE, "予備の文").getOrThrow()
+        val closed = repository.failPendingReplies(FailureCause.INTERRUPTED, "予備の文").getOrThrow()
 
         assertEquals(1, closed)
         val rows = repository.observeMessages(conversation.id).first()
         assertEquals(listOf(MessageStatus.OK, MessageStatus.FAILED), rows.map { it.status })
-        assertEquals(listOf(null, FailureCause.DEADLINE), rows.map { it.failure })
+        assertEquals(listOf(null, FailureCause.INTERRUPTED), rows.map { it.failure })
         assertEquals(listOf("発言", "予備の文"), rows.map { it.text })
     }
 
