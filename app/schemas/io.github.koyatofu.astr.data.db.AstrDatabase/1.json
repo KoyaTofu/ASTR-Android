@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "ad53124d9d9fff64eb19e8e5f2ac1dc4",
+    "identityHash": "97bc337c4781a986dcdeacd1745a8522",
     "entities": [
       {
-        "tableName": "conversations",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` TEXT NOT NULL, `summary` TEXT, `summarized_until` INTEGER, `created_at` INTEGER NOT NULL)",
+        "tableName": "chat_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` TEXT NOT NULL, `started_at` INTEGER NOT NULL, `ended_at` INTEGER, `summary` TEXT, `summarized_until` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -21,6 +21,17 @@
             "notNull": true
           },
           {
+            "fieldPath": "startedAt",
+            "columnName": "started_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAt",
+            "columnName": "ended_at",
+            "affinity": "INTEGER"
+          },
+          {
             "fieldPath": "summary",
             "columnName": "summary",
             "affinity": "TEXT"
@@ -29,12 +40,6 @@
             "fieldPath": "summarizedUntil",
             "columnName": "summarized_until",
             "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
-            "affinity": "INTEGER",
-            "notNull": true
           }
         ],
         "primaryKey": {
@@ -45,19 +50,19 @@
         },
         "indices": [
           {
-            "name": "index_conversations_day",
-            "unique": true,
+            "name": "index_chat_sessions_day",
+            "unique": false,
             "columnNames": [
               "day"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_conversations_day` ON `${TABLE_NAME}` (`day`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chat_sessions_day` ON `${TABLE_NAME}` (`day`)"
           }
         ]
       },
       {
         "tableName": "messages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `conversation_id` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `speaker` TEXT NOT NULL, `input` TEXT NOT NULL, `text` TEXT NOT NULL, `status` TEXT NOT NULL, `failure` TEXT, `has_attachments` INTEGER NOT NULL, `farewell` TEXT, FOREIGN KEY(`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `session_id` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `speaker` TEXT NOT NULL, `input` TEXT NOT NULL, `text` TEXT NOT NULL, `status` TEXT NOT NULL, `failure` TEXT, `has_attachments` INTEGER NOT NULL, `farewell` TEXT, FOREIGN KEY(`session_id`) REFERENCES `chat_sessions`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
         "fields": [
           {
             "fieldPath": "id",
@@ -66,8 +71,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "conversationId",
-            "columnName": "conversation_id",
+            "fieldPath": "sessionId",
+            "columnName": "session_id",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -126,23 +131,23 @@
         },
         "indices": [
           {
-            "name": "index_messages_conversation_id_created_at",
+            "name": "index_messages_session_id_created_at",
             "unique": false,
             "columnNames": [
-              "conversation_id",
+              "session_id",
               "created_at"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_messages_conversation_id_created_at` ON `${TABLE_NAME}` (`conversation_id`, `created_at`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_messages_session_id_created_at` ON `${TABLE_NAME}` (`session_id`, `created_at`)"
           }
         ],
         "foreignKeys": [
           {
-            "table": "conversations",
+            "table": "chat_sessions",
             "onDelete": "NO ACTION",
             "onUpdate": "NO ACTION",
             "columns": [
-              "conversation_id"
+              "session_id"
             ],
             "referencedColumns": [
               "id"
@@ -230,7 +235,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ad53124d9d9fff64eb19e8e5f2ac1dc4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '97bc337c4781a986dcdeacd1745a8522')"
     ]
   }
 }

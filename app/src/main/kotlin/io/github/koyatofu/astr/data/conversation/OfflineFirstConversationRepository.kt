@@ -12,21 +12,21 @@ internal class OfflineFirstConversationRepository @Inject constructor(
     private val dao: ConversationDao,
     private val clock: Clock
 ) : ConversationRepository {
-    override suspend fun conversationOn(day: LocalDate): Result<Conversation> = dataCatching {
-        dao.getOrCreate(day, clock.now()).toModel()
+    override suspend fun currentSession(day: LocalDate): Result<ChatSession> = dataCatching {
+        dao.currentSession(day, clock.now()).toModel()
     }
 
-    override fun observeConversation(id: Long): Flow<Conversation?> = dao.observe(id).map {
+    override fun observeSession(id: Long): Flow<ChatSession?> = dao.observeSession(id).map {
         it?.toModel()
     }
 
-    override fun observeMessages(conversationId: Long): Flow<List<Message>> =
-        dao.observeMessages(conversationId).map { rows -> rows.map { it.toModel() } }
+    override fun observeMessages(sessionId: Long): Flow<List<Message>> =
+        dao.observeMessages(sessionId).map { rows -> rows.map { it.toModel() } }
 
     override suspend fun addMessage(message: NewMessage): Result<Long> = dataCatching {
         dao.insertMessage(
             MessageEntity(
-                conversationId = message.conversationId,
+                sessionId = message.sessionId,
                 createdAt = message.createdAt,
                 speaker = message.speaker,
                 input = message.input,
@@ -53,10 +53,10 @@ internal class OfflineFirstConversationRepository @Inject constructor(
         }
 
     override suspend fun saveSummary(
-        conversationId: Long,
+        sessionId: Long,
         summary: String,
         summarizedUntil: Long
-    ): Result<Unit> = dataCatching { dao.saveSummary(conversationId, summary, summarizedUntil) }
+    ): Result<Unit> = dataCatching { dao.saveSummary(sessionId, summary, summarizedUntil) }
 
     override suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int> =
         dataCatching {

@@ -4,15 +4,19 @@ import io.github.koyatofu.astr.arch.data.Repository
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
-/** 会話と議事録と要約。 */
+/** 会話セッションと議事録と要約。 */
 interface ConversationRepository : Repository {
-    /** その日の会話を返す。なければ作る。 */
-    suspend fun conversationOn(day: LocalDate): Result<Conversation>
+    /**
+     * [day]（日の区切りで数えた今日）の会話セッションを返す。
+     *
+     * 今続いている会話セッションの会話日が [day] でなければ、閉じてから新しく始める。
+     */
+    suspend fun currentSession(day: LocalDate): Result<ChatSession>
 
-    fun observeConversation(id: Long): Flow<Conversation?>
+    fun observeSession(id: Long): Flow<ChatSession?>
 
-    /** 会話の議事録を、時刻の順に流す。 */
-    fun observeMessages(conversationId: Long): Flow<List<Message>>
+    /** 会話セッションの議事録を、時刻の順に流す。 */
+    fun observeMessages(sessionId: Long): Flow<List<Message>>
 
     /** 議事録に 1 行足し、その行の番号を返す。 */
     suspend fun addMessage(message: NewMessage): Result<Long>
@@ -25,11 +29,7 @@ interface ConversationRepository : Repository {
     suspend fun finishReply(messageId: Long, reply: FinishedReply): Result<Unit>
 
     /** 要約と、要約に入れた最後の議事録の行を、一緒に保存する。 */
-    suspend fun saveSummary(
-        conversationId: Long,
-        summary: String,
-        summarizedUntil: Long
-    ): Result<Unit>
+    suspend fun saveSummary(sessionId: Long, summary: String, summarizedUntil: Long): Result<Unit>
 
     /** 残っている返事待ちの行を、予備の文 [text] と原因 [cause] を入れて、すべて失敗で閉じる。閉じた行の数を返す。 */
     suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int>

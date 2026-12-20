@@ -3,19 +3,24 @@ package io.github.koyatofu.astr.data.conversation
 import java.time.LocalDate
 import kotlin.time.Instant
 
-/** 1 日分の会話。日の区切りを過ぎると次の会話になる。 */
-data class Conversation(
+/**
+ * 会話セッション。続けて話している往復のまとまりで、要約を共有する単位。
+ *
+ * 今は日の区切りで切り替える。[endedAt] が null なら、今続いている会話セッション。
+ */
+data class ChatSession(
     val id: Long,
     val day: LocalDate,
+    val startedAt: Instant,
+    val endedAt: Instant?,
     val summary: String?,
-    val summarizedUntil: Long?,
-    val createdAt: Instant
+    val summarizedUntil: Long?
 )
 
 /** 議事録の 1 行。発言 1 つ、または返事 1 つ。 */
 data class Message(
     val id: Long,
-    val conversationId: Long,
+    val sessionId: Long,
     val createdAt: Instant,
     val speaker: Speaker,
     val input: InputKind,
@@ -28,7 +33,7 @@ data class Message(
 
 /** 議事録に足す行。返事は、返事待ちの行として足し、終わったら [FinishedReply] で書き換える。 */
 data class NewMessage(
-    val conversationId: Long,
+    val sessionId: Long,
     val createdAt: Instant,
     val speaker: Speaker,
     val input: InputKind,

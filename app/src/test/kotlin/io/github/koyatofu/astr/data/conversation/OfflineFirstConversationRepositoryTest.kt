@@ -37,32 +37,35 @@ class OfflineFirstConversationRepositoryTest {
     }
 
     private suspend fun say(
-        conversationId: Long,
+        sessionId: Long,
         text: String,
         status: MessageStatus = MessageStatus.OK
     ): Long {
         clock.advance(1.seconds)
         return repository.addMessage(
-            NewMessage(conversationId, clock.now(), Speaker.USER, InputKind.TEXT, text, status)
+            NewMessage(sessionId, clock.now(), Speaker.USER, InputKind.TEXT, text, status)
         ).getOrThrow()
     }
 
-    // region 会話
+    // region 会話セッション
 
     /**
      * 番号：TEST-CONV-33
-     * 確かめること：同じ日の会話は 1 つだけ作られ、別の日には別の会話ができること。
-     * 成功の条件：同じ日に 2 回求めると同じ番号が返り、次の日は違う番号が返る。
+     * 確かめること：同じ日は今の会話セッションを使い続け、日が変わると閉じて新しく始めること。
+     * 成功の条件：同じ日に 2 回求めると同じ ID が返る。次の日は違う ID が返り、前の会話セッションに終了日時が入る。
      */
     @Test
-    fun conversationOn_sameDay_returnsSameConversation() = runTest {
-        val first = repository.conversationOn(today).getOrThrow()
-        val again = repository.conversationOn(today).getOrThrow()
-        val tomorrow = repository.conversationOn(today.plusDays(1)).getOrThrow()
+    fun currentSession_sameDayReuses_nextDayEndsAndStartsNew() = runTest {
+        val first = repository.currentSession(today).getOrThrow()
+        val again = repository.currentSession(today).getOrThrow()
+        clock.advance(1.seconds)
+        val tomorrow = repository.currentSession(today.plusDays(1)).getOrThrow()
 
         assertEquals(first.id, again.id)
         assertNotEquals(first.id, tomorrow.id)
         assertEquals(today.plusDays(1), tomorrow.day)
+        assertNull(tomorrow.endedAt)
+        assertEquals(clock.now(), repository.observeSession(first.id).first()!!.endedAt)
     }
 
     // endregion
@@ -71,21 +74,21 @@ class OfflineFirstConversationRepositoryTest {
 
     /**
      * 番号：TEST-CONV-34
-     * 確かめること：議事録が、会話ごとに時刻の順で読めること。
-     * 成功の条件：足した順と違う時刻の行も時刻の順に並び、別の会話の行は入らない。
+     * 確かめること：議事録が、会話セッションごとに時刻の順で読めること。
+     * 成功の条件：足した順と違う時刻の行も時刻の順に並び、別の会話セッションの行は入らない。
      */
     @Test
     fun observeMessages_returnsOnlyThisConversationInTimeOrder() = runTest {
-        val conversation = repository.conversationOn(today).getOrThrow()
-        val other = repository.conversationOn(today.plusDays(1)).getOrThrow()
+        val session = repository.currentSession(today).getOrThrow()
+        val other = repository.currentSession(today.plusDays(1)).getOrThrow()
         val later = clock.now() + 10.seconds
         repository.addMessage(
-            NewMessage(conversation.id, later, Speaker.USER, InputKind.VOICE, "後", MessageStatus.OK)
+            NewMessage(session.id, later, Speaker.USER, InputKind.VOICE, "後", MessageStatus.OK)
         ).getOrThrow()
-        say(conversation.id, "先")
-        say(other.id, "別の日")
+        say(session.id, "先")
+        say(other.id, "別の会話セッション")
 
-        val texts = repository.observeMessages(conversation.id).first().map { it.text }
+        val texts = repository.observeMessages(session.id).first().map { it.text }
 
         assertEquals(listOf("先", "後"), texts)
     }
@@ -97,8 +100,8 @@ class OfflineFirstConversationRepositoryTest {
      */
     @Test
     fun finishReply_pendingRow_isUpdated() = runTest {
-        val conversation = repository.conversationOn(today).getOrThrow()
-        val reply = say(conversation.id, "", MessageStatus.PENDING)
+        val session = repository.currentSession(today).getOrThrow()
+        val reply = say(session.id, "", MessageStatus.PENDING)
 
         val result = repository.finishReply(
             reply,
@@ -106,7 +109,7 @@ class OfflineFirstConversationRepositoryTest {
         )
 
         assertTrue(result.isSuccess)
-        val row = repository.observeMessages(conversation.id).first().single()
+        val row = repository.observeMessages(session.id).first().single()
         assertEquals("おやすみ。", row.text)
         assertEquals(MessageStatus.OK, row.status)
         assertEquals(Farewell.SLEEP, row.farewell)
@@ -119,13 +122,13 @@ class OfflineFirstConversationRepositoryTest {
      */
     @Test
     fun finishReply_closedRow_failsWithoutChange() = runTest {
-        val conversation = repository.conversationOn(today).getOrThrow()
-        val message = say(conversation.id, "元の発言")
+        val session = repository.currentSession(today).getOrThrow()
+        val message = say(session.id, "元の発言")
 
         val result = repository.finishReply(message, FinishedReply("上書き", MessageStatus.OK))
 
         assertTrue(result.isFailure)
-        assertEquals("元の発言", repository.observeMessages(conversation.id).first().single().text)
+        assertEquals("元の発言", repository.observeMessages(session.id).first().single().text)
     }
 
     /**
@@ -135,15 +138,15 @@ class OfflineFirstConversationRepositoryTest {
      */
     @Test
     fun finishReply_failedWithCause_isUpdated() = runTest {
-        val conversation = repository.conversationOn(today).getOrThrow()
-        val reply = say(conversation.id, "", MessageStatus.PENDING)
+        val session = repository.currentSession(today).getOrThrow()
+        val reply = say(session.id, "", MessageStatus.PENDING)
 
         repository.finishReply(
             reply,
             FinishedReply("予備の文", MessageStatus.FAILED, failure = FailureCause.NO_NETWORK)
         ).getOrThrow()
 
-        val row = repository.observeMessages(conversation.id).first().single()
+        val row = repository.observeMessages(session.id).first().single()
         assertEquals(MessageStatus.FAILED, row.status)
         assertEquals(FailureCause.NO_NETWORK, row.failure)
         assertEquals("予備の文", row.text)
@@ -156,8 +159,8 @@ class OfflineFirstConversationRepositoryTest {
      */
     @Test
     fun finishReply_causeMismatch_failsWithoutChange() = runTest {
-        val conversation = repository.conversationOn(today).getOrThrow()
-        val reply = say(conversation.id, "", MessageStatus.PENDING)
+        val session = repository.currentSession(today).getOrThrow()
+        val reply = say(session.id, "", MessageStatus.PENDING)
 
         val noCause = repository.finishReply(reply, FinishedReply("", MessageStatus.FAILED))
         val okWithCause = repository.finishReply(
@@ -167,7 +170,7 @@ class OfflineFirstConversationRepositoryTest {
 
         assertTrue(noCause.isFailure)
         assertTrue(okWithCause.isFailure)
-        val row = repository.observeMessages(conversation.id).first().single()
+        val row = repository.observeMessages(session.id).first().single()
         assertEquals(MessageStatus.PENDING, row.status)
     }
 
@@ -178,14 +181,14 @@ class OfflineFirstConversationRepositoryTest {
      */
     @Test
     fun failPendingReplies_closesOnlyPendingRows() = runTest {
-        val conversation = repository.conversationOn(today).getOrThrow()
-        say(conversation.id, "発言")
-        say(conversation.id, "", MessageStatus.PENDING)
+        val session = repository.currentSession(today).getOrThrow()
+        say(session.id, "発言")
+        say(session.id, "", MessageStatus.PENDING)
 
         val closed = repository.failPendingReplies(FailureCause.INTERRUPTED, "予備の文").getOrThrow()
 
         assertEquals(1, closed)
-        val rows = repository.observeMessages(conversation.id).first()
+        val rows = repository.observeMessages(session.id).first()
         assertEquals(listOf(MessageStatus.OK, MessageStatus.FAILED), rows.map { it.status })
         assertEquals(listOf(null, FailureCause.INTERRUPTED), rows.map { it.failure })
         assertEquals(listOf("発言", "予備の文"), rows.map { it.text })
@@ -202,31 +205,31 @@ class OfflineFirstConversationRepositoryTest {
      */
     @Test
     fun saveSummary_savesSummaryAndRangeTogether() = runTest {
-        val conversation = repository.conversationOn(today).getOrThrow()
-        val until = say(conversation.id, "古い発言")
+        val session = repository.currentSession(today).getOrThrow()
+        val until = say(session.id, "古い発言")
 
-        repository.saveSummary(conversation.id, "要約", until).getOrThrow()
+        repository.saveSummary(session.id, "要約", until).getOrThrow()
 
-        val saved = repository.observeConversation(conversation.id).first()!!
+        val saved = repository.observeSession(session.id).first()!!
         assertEquals("要約", saved.summary)
         assertEquals(until, saved.summarizedUntil)
     }
 
     /**
      * 番号：TEST-CONV-30
-     * 確かめること：範囲が別の会話の議事録を指すときは、要約も範囲も保存されないこと。
+     * 確かめること：範囲が別の会話セッションの議事録を指すときは、要約も範囲も保存されないこと。
      * 成功の条件：失敗が返り、要約と範囲の両方が空のまま。
      */
     @Test
     fun saveSummary_rangeOfOtherConversation_savesNothing() = runTest {
-        val conversation = repository.conversationOn(today).getOrThrow()
-        val other = repository.conversationOn(today.plusDays(1)).getOrThrow()
-        val otherMessage = say(other.id, "別の日の発言")
+        val session = repository.currentSession(today).getOrThrow()
+        val other = repository.currentSession(today.plusDays(1)).getOrThrow()
+        val otherMessage = say(other.id, "別の会話セッションの発言")
 
-        val result = repository.saveSummary(conversation.id, "要約", otherMessage)
+        val result = repository.saveSummary(session.id, "要約", otherMessage)
 
         assertTrue(result.isFailure)
-        val saved = repository.observeConversation(conversation.id).first()!!
+        val saved = repository.observeSession(session.id).first()!!
         assertNull(saved.summary)
         assertNull(saved.summarizedUntil)
     }

@@ -4,8 +4,8 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import io.github.koyatofu.astr.data.conversation.ChatSessionEntity
 import io.github.koyatofu.astr.data.conversation.ConversationDao
-import io.github.koyatofu.astr.data.conversation.ConversationEntity
 import io.github.koyatofu.astr.data.conversation.MessageEntity
 import io.github.koyatofu.astr.data.usage.UsageDao
 import io.github.koyatofu.astr.data.usage.UsageEntity
@@ -14,7 +14,7 @@ import kotlin.time.Instant
 
 /** ASTR の表をまとめたデータベース。表の形は app/schemas/ に書き出す。 */
 @Database(
-    entities = [ConversationEntity::class, MessageEntity::class, UsageEntity::class],
+    entities = [ChatSessionEntity::class, MessageEntity::class, UsageEntity::class],
     version = 1,
     exportSchema = true
 )
