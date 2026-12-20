@@ -85,16 +85,18 @@ internal class DataStoreSettingsRepository @Inject constructor(
                 cacheReadMicroUsd = this[Keys.PRICE_CACHE_READ] ?: d.price.cacheReadMicroUsd
             ),
             dayBoundaryHour = this[Keys.DAY_BOUNDARY_HOUR] ?: d.dayBoundaryHour,
-            silenceTimeout = seconds(Keys.SILENCE_SECONDS) ?: d.silenceTimeout,
-            firstSentenceTimeout = seconds(Keys.FIRST_SENTENCE_SECONDS) ?: d.firstSentenceTimeout,
-            sentenceGapTimeout = seconds(Keys.SENTENCE_GAP_SECONDS) ?: d.sentenceGapTimeout,
+            listenSilenceTimeout = seconds(Keys.LISTEN_SILENCE_SECONDS) ?: d.listenSilenceTimeout,
+            replyFirstSentenceTimeout =
+                seconds(Keys.REPLY_FIRST_SENTENCE_SECONDS) ?: d.replyFirstSentenceTimeout,
+            replySentenceGapTimeout =
+                seconds(Keys.REPLY_SENTENCE_GAP_SECONDS) ?: d.replySentenceGapTimeout,
             replyTimeout = seconds(Keys.REPLY_SECONDS) ?: d.replyTimeout,
-            maxTokensVoice = this[Keys.MAX_TOKENS_VOICE] ?: d.maxTokensVoice,
-            maxTokensText = this[Keys.MAX_TOKENS_TEXT] ?: d.maxTokensText,
-            rawTurns = this[Keys.RAW_TURNS] ?: d.rawTurns,
-            foldTurns = this[Keys.FOLD_TURNS] ?: d.foldTurns,
+            replyMaxTokensVoice = this[Keys.REPLY_MAX_TOKENS_VOICE] ?: d.replyMaxTokensVoice,
+            replyMaxTokensText = this[Keys.REPLY_MAX_TOKENS_TEXT] ?: d.replyMaxTokensText,
+            recentHistoryTurns = this[Keys.RECENT_HISTORY_TURNS] ?: d.recentHistoryTurns,
+            summaryBatchTurns = this[Keys.SUMMARY_BATCH_TURNS] ?: d.summaryBatchTurns,
             monthlyBudgetYen = this[Keys.MONTHLY_BUDGET_YEN] ?: d.monthlyBudgetYen,
-            yenPerUsd = this[Keys.YEN_PER_USD] ?: d.yenPerUsd,
+            usdJpyRate = this[Keys.USD_JPY_RATE] ?: d.usdJpyRate,
             budgetNotice80YearMonth = this[Keys.NOTICE_80_YEAR_MONTH]?.let(YearMonth::parse),
             budgetNotice100YearMonth = this[Keys.NOTICE_100_YEAR_MONTH]?.let(YearMonth::parse)
         )
@@ -109,16 +111,16 @@ internal class DataStoreSettingsRepository @Inject constructor(
         this[Keys.PRICE_CACHE_WRITE] = s.price.cacheWriteMicroUsd
         this[Keys.PRICE_CACHE_READ] = s.price.cacheReadMicroUsd
         this[Keys.DAY_BOUNDARY_HOUR] = s.dayBoundaryHour
-        this[Keys.SILENCE_SECONDS] = s.silenceTimeout.inWholeSeconds
-        this[Keys.FIRST_SENTENCE_SECONDS] = s.firstSentenceTimeout.inWholeSeconds
-        this[Keys.SENTENCE_GAP_SECONDS] = s.sentenceGapTimeout.inWholeSeconds
+        this[Keys.LISTEN_SILENCE_SECONDS] = s.listenSilenceTimeout.inWholeSeconds
+        this[Keys.REPLY_FIRST_SENTENCE_SECONDS] = s.replyFirstSentenceTimeout.inWholeSeconds
+        this[Keys.REPLY_SENTENCE_GAP_SECONDS] = s.replySentenceGapTimeout.inWholeSeconds
         this[Keys.REPLY_SECONDS] = s.replyTimeout.inWholeSeconds
-        this[Keys.MAX_TOKENS_VOICE] = s.maxTokensVoice
-        this[Keys.MAX_TOKENS_TEXT] = s.maxTokensText
-        this[Keys.RAW_TURNS] = s.rawTurns
-        this[Keys.FOLD_TURNS] = s.foldTurns
+        this[Keys.REPLY_MAX_TOKENS_VOICE] = s.replyMaxTokensVoice
+        this[Keys.REPLY_MAX_TOKENS_TEXT] = s.replyMaxTokensText
+        this[Keys.RECENT_HISTORY_TURNS] = s.recentHistoryTurns
+        this[Keys.SUMMARY_BATCH_TURNS] = s.summaryBatchTurns
         this[Keys.MONTHLY_BUDGET_YEN] = s.monthlyBudgetYen
-        this[Keys.YEN_PER_USD] = s.yenPerUsd
+        this[Keys.USD_JPY_RATE] = s.usdJpyRate
         setOrRemove(Keys.NOTICE_80_YEAR_MONTH, s.budgetNotice80YearMonth?.toString())
         setOrRemove(Keys.NOTICE_100_YEAR_MONTH, s.budgetNotice100YearMonth?.toString())
     }
@@ -136,16 +138,17 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val PRICE_CACHE_WRITE = longPreferencesKey("price_cache_write_micro_usd")
         val PRICE_CACHE_READ = longPreferencesKey("price_cache_read_micro_usd")
         val DAY_BOUNDARY_HOUR = intPreferencesKey("day_boundary_hour")
-        val SILENCE_SECONDS = longPreferencesKey("silence_timeout_seconds")
-        val FIRST_SENTENCE_SECONDS = longPreferencesKey("first_sentence_timeout_seconds")
-        val SENTENCE_GAP_SECONDS = longPreferencesKey("sentence_gap_timeout_seconds")
+        val LISTEN_SILENCE_SECONDS = longPreferencesKey("listen_silence_timeout_seconds")
+        val REPLY_FIRST_SENTENCE_SECONDS =
+            longPreferencesKey("reply_first_sentence_timeout_seconds")
+        val REPLY_SENTENCE_GAP_SECONDS = longPreferencesKey("reply_sentence_gap_timeout_seconds")
         val REPLY_SECONDS = longPreferencesKey("reply_timeout_seconds")
-        val MAX_TOKENS_VOICE = intPreferencesKey("max_tokens_voice")
-        val MAX_TOKENS_TEXT = intPreferencesKey("max_tokens_text")
-        val RAW_TURNS = intPreferencesKey("raw_turns")
-        val FOLD_TURNS = intPreferencesKey("fold_turns")
+        val REPLY_MAX_TOKENS_VOICE = intPreferencesKey("reply_max_tokens_voice")
+        val REPLY_MAX_TOKENS_TEXT = intPreferencesKey("reply_max_tokens_text")
+        val RECENT_HISTORY_TURNS = intPreferencesKey("recent_history_turns")
+        val SUMMARY_BATCH_TURNS = intPreferencesKey("summary_batch_turns")
         val MONTHLY_BUDGET_YEN = intPreferencesKey("monthly_budget_yen")
-        val YEN_PER_USD = intPreferencesKey("yen_per_usd")
+        val USD_JPY_RATE = intPreferencesKey("usd_jpy_rate")
         val NOTICE_80_YEAR_MONTH = stringPreferencesKey("budget_notice_80_year_month")
         val NOTICE_100_YEAR_MONTH = stringPreferencesKey("budget_notice_100_year_month")
     }

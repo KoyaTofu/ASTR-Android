@@ -111,18 +111,18 @@ DataStore に置きます。画面で変えられるのは、今は API キー�
 | キャッシュ書き込み単価 | price_cache_write_micro_usd | INTEGER | ○ | 125,000 | 同上（0.125 ドル） |
 | キャッシュ読み込み単価 | price_cache_read_micro_usd | INTEGER | ○ | 10,000 | 同上（0.01 ドル） |
 | 日区切り時刻 | day_boundary_hour | INTEGER | ○ | 4 | 0〜23 時 |
-| 無言待ち時間 | silence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
-| 初回文締め切り | first_sentence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
-| 文間締め切り | sentence_gap_timeout_seconds | INTEGER | ○ | 10 | 秒 |
+| 聞き取り無言締め切り | listen_silence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
+| 返事初文締め切り | reply_first_sentence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
+| 返事文間締め切り | reply_sentence_gap_timeout_seconds | INTEGER | ○ | 10 | 秒 |
 | 返事全体締め切り | reply_timeout_seconds | INTEGER | ○ | 60 | 秒 |
-| 声の会話時最大トークン数 | max_tokens_voice | INTEGER | ○ | 1,024 | |
-| 通常時最大トークン数 | max_tokens_text | INTEGER | ○ | 4,096 | |
-| そのまま送る往復数 | raw_turns | INTEGER | ○ | 20 | 1 以上 |
-| 要約往復数 | fold_turns | INTEGER | ○ | 10 | 1 以上。そのまま送る往復数がこれを足した数になったら、古いこの数だけを要約に回す |
+| 声の返事最大トークン数 | reply_max_tokens_voice | INTEGER | ○ | 1,024 | |
+| 文字の返事最大トークン数 | reply_max_tokens_text | INTEGER | ○ | 4,096 | |
+| 直近履歴往復数 | recent_history_turns | INTEGER | ○ | 20 | 1 以上。要約せず原文のまま AI に送る往復の数 |
+| 要約単位往復数 | summary_batch_turns | INTEGER | ○ | 10 | 1 以上。直近履歴往復数にこれを足した数になったら、古いこの数だけを要約に回す |
 | 月間目安額 | monthly_budget_yen | INTEGER | ○ | 500 | 円 |
-| 円換算率 | yen_per_usd | INTEGER | ○ | 150 | 1 ドルあたりの円 |
-| 80% 通知済み年月 | budget_notice_80_year_month | TEXT | ○ | 空 | `2026-12` の形。同じ月には 2 回出さない |
-| 100% 通知済み年月 | budget_notice_100_year_month | TEXT | ○ | 空 | 同上 |
+| ドル円レート | usd_jpy_rate | INTEGER | ○ | 150 | 1 ドルあたりの円 |
+| 目安額 80% 通知済み年月 | budget_notice_80_year_month | TEXT | ○ | 空 | `2026-12` の形。同じ月には 2 回出さない |
+| 目安額 100% 通知済み年月 | budget_notice_100_year_month | TEXT | ○ | 空 | 同上 |
 
 - 単価は、2026 年 12 月の公式の料金表の値です。入力が 10 万トークンを超えると単価が上がりますが、ASTR はそこまで送らないので扱いません。
 - キャッシュの書き込みは、5 分のキャッシュの単価（入力の 1.25 倍）です。
