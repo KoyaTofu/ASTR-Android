@@ -1,0 +1,76 @@
+package io.github.koyatofu.astr.data.conversation
+
+import java.time.LocalDate
+import kotlin.time.Instant
+
+/** 1 日分の会話。日の区切りを過ぎると次の会話になる。 */
+data class Conversation(
+    val id: Long,
+    val day: LocalDate,
+    val summary: String?,
+    val summarizedUntil: Long?,
+    val createdAt: Instant
+)
+
+/** 議事録の 1 行。発言 1 つ、または返事 1 つ。 */
+data class Message(
+    val id: Long,
+    val conversationId: Long,
+    val createdAt: Instant,
+    val speaker: Speaker,
+    val input: InputKind,
+    val text: String,
+    val status: MessageStatus,
+    val failure: FailureCause?,
+    val hasAttachments: Boolean,
+    val farewell: Farewell?
+)
+
+/** 議事録に足す行。返事は、返事待ちの行として足し、終わったら [FinishedReply] で書き換える。 */
+data class NewMessage(
+    val conversationId: Long,
+    val createdAt: Instant,
+    val speaker: Speaker,
+    val input: InputKind,
+    val text: String,
+    val status: MessageStatus
+)
+
+/** 返事待ちの行を閉じるときの中身。 */
+data class FinishedReply(
+    val text: String,
+    val status: MessageStatus,
+    val failure: FailureCause? = null,
+    val farewell: Farewell? = null
+)
+
+enum class Speaker { USER, TWIN }
+
+/** 声かテキストか。返事では、声の会話中だったか。 */
+enum class InputKind { VOICE, TEXT }
+
+enum class MessageStatus {
+    /** 返事待ち。起動時に残っていたら失敗で閉じる。 */
+    PENDING,
+    OK,
+
+    /** 文の間が空き、途中で切った。 */
+    CUT,
+    FAILED
+}
+
+/** 返事に失敗した原因。仕様書の 5 章の表に合わせる。 */
+enum class FailureCause {
+    NO_NETWORK,
+    DEADLINE,
+
+    /** AI の混雑、AI 側の不具合（429、529、5xx）。 */
+    UNAVAILABLE,
+    API_KEY_REJECTED,
+    NO_CREDIT,
+    SPEND_LIMIT,
+    BROKEN_RESPONSE
+}
+
+/** T-1 で会話を終えたときの、寝る意思のあり・なし。 */
+enum class Farewell { SLEEP, NOT_SLEEP }
