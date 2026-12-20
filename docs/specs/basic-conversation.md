@@ -274,7 +274,7 @@ Anthropic には、linked billing という仕組みもあります（試験中�
 
 ### ライブラリ
 
-- AI の呼び出しには、Anthropic 公式の Java SDK を第一候補にする。Kotlin からそのまま使える。Android で動かないときは、HTTP で直接呼ぶ。
+- AI の呼び出しは、OkHttp で Messages API を直接呼ぶ。Anthropic 公式の Java SDK も試したが、デバッグ版の APK が約 38 MB から 105 MB に増えたため使わない。
 - Koog は使わない。道具は T-1 だけで、進行役は手で書いた方が流れを追いやすいため。
 - どちらも、追加するときに PR で理由を書く。
 
