@@ -49,7 +49,8 @@ data class FinishedReply(
     val farewell: Farewell? = null
 )
 
-enum class Speaker { USER, TWIN }
+/** 話者。リモコンの呼び出し元の種類（Caller）と同じ呼び方にそろえる。 */
+enum class Speaker { USER, AI }
 
 /** 声かテキストか。返事では、声の会話中だったか。 */
 enum class InputKind { VOICE, TEXT }

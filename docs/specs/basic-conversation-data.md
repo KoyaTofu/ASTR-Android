@@ -65,7 +65,7 @@
 | 主キー | 議事録 ID | id | INTEGER | | 自動採番 | |
 | 外部キー、索引 1 | 会話セッション ID | session_id | INTEGER | | – | chat_sessions.id |
 | 索引 1 | 作成日時 | created_at | INTEGER | | – | 発言した時刻。返事では、返事を待ち始めた時刻 |
-| | 話者 | speaker | TEXT | | – | `USER`（ユーザー）か `TWIN`（双子） |
+| | 話者 | speaker | TEXT | | – | `USER`（ユーザー）か `AI`（双子）。話者が増えたら値を足す |
 | | 入力種別 | input | TEXT | | – | `VOICE`（声）か `TEXT`（テキスト）。返事では、声の会話中だったか |
 | | 本文 | text | TEXT | | – | 止めた返事も、届いた全文を入れる。返事待ちの間は空文字 |
 | | 状態 | status | TEXT | | – | `PENDING`（返事待ち）、`OK`（成功）、`CUT`（途中で止まった）、`FAILED`（失敗） |
