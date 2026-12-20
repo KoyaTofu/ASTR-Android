@@ -6,10 +6,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.koyatofu.astr.ui.home.HomeRoute
+import io.github.koyatofu.astr.ui.settings.SettingsRoute
 import kotlinx.serialization.Serializable
 
 @Serializable
 object Home
+
+@Serializable
+object Settings
 
 @Composable
 fun AstrNavHost(modifier: Modifier = Modifier) {
@@ -20,7 +24,10 @@ fun AstrNavHost(modifier: Modifier = Modifier) {
         modifier = modifier
     ) {
         composable<Home> {
-            HomeRoute()
+            HomeRoute(onOpenSettings = { navController.navigate(Settings) })
+        }
+        composable<Settings> {
+            SettingsRoute(onBack = { navController.navigateUp() })
         }
     }
 }

@@ -5,7 +5,12 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import java.time.ZoneId
+import javax.inject.Qualifier
+import javax.inject.Singleton
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** アプリ全体で使うもの。 */
 @Module
@@ -18,4 +23,15 @@ object AppModule {
     /** 端末のタイムゾーン。「今月」や日の区切りを数えるのに使う。 */
     @Provides
     fun zone(): ZoneId = ZoneId.systemDefault()
+
+    /** 画面を閉じても最後まで続けたい処理に使う。アプリが動いている間ずっと生きている。 */
+    @Provides
+    @Singleton
+    @ApplicationScope
+    fun applicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
+
+/** アプリが動いている間ずっと生きている CoroutineScope の印。 */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ApplicationScope
