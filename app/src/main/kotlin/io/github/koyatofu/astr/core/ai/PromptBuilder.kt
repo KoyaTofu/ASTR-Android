@@ -50,17 +50,23 @@ class PromptBuilder @Inject constructor() {
     )
 
     /**
-     * 要約に回す往復を決める。
+     * 要約に回す往復を決める。返事を受け取り終えた後に呼ぶ。
      *
-     * 要約していない往復が「直近履歴往復数 + 要約単位往復数」に達したら、古い方から
+     * 返事まで終わった往復を数え、「直近履歴往復数 + 要約単位往復数」に達したら、古い方から
      * 要約単位往復数だけを返す。まだなら null。1 往復は、ユーザーの発言 1 つとその返事。
+     * 返事のない発言（返事待ちの今の発言など）は数えない。失敗した返事は要約にも入れない。
      */
     fun foldPlan(settings: AstrSettings, session: ChatSession, history: List<Message>): FoldPlan? {
         val rows = unsummarized(session, history).filter { it.status != MessageStatus.PENDING }
-        val turnStarts = rows.indices.filter { rows[it].speaker == Speaker.USER }
+        val lastReply = rows.indexOfLast { it.speaker == Speaker.AI }
+        val answered = rows.take(lastReply + 1)
+        val turnStarts = answered.indices.filter { answered[it].speaker == Speaker.USER }
         if (turnStarts.size < settings.recentHistoryTurns + settings.summaryBatchTurns) return null
-        val folded = rows.take(turnStarts[settings.summaryBatchTurns])
-        return FoldPlan(folded, summarizedMessageId = folded.last().id)
+        val folded = answered.take(turnStarts[settings.summaryBatchTurns])
+        return FoldPlan(
+            messages = folded.filter { it.isSendable() },
+            summarizedMessageId = folded.last().id
+        )
     }
 
     private fun unsummarized(session: ChatSession, history: List<Message>): List<Message> {
