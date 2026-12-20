@@ -57,7 +57,7 @@ class PromptBuilderTest {
     /**
      * 番号：TEST-CONV-17
      * 確かめること：送るものが、指示、要約、直近の往復、今の発言の順に並び、前の 2 つに印が付くこと。
-     * 成功の条件：最初が双子への指示で、指示と要約に印があり、声の会話中かどうかの塊には印がない。会話は要約の後の行が話者つきで順に並び、最後が今の発言。
+     * 成功の条件：最初が双子への指示で、指示と要約に印があり、声の会話中かどうかの塊には印がない。会話は要約の後の行が話者つきで順に並び、最後の今の発言だけに印が付く。
      */
     @Test
     fun conversationRequest_ordersInstructionSummaryHistoryAndCurrent() {
@@ -82,6 +82,7 @@ class PromptBuilderTest {
             listOf(USER, ASSISTANT, USER, ASSISTANT, USER),
             request.messages.map { it.role }
         )
+        assertEquals(listOf(false, false, false, false, true), request.messages.map { it.cached })
         assertEquals(listOf("end_conversation"), request.tools.map { it.name })
     }
 

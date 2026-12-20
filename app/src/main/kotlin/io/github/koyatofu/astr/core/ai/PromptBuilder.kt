@@ -18,7 +18,7 @@ import kotlinx.serialization.json.put
  * 1. 双子への指示と道具の説明（毎回同じ。キャッシュの印を付ける）
  * 2. 会話セッションの要約（まとめ直すときだけ変わる。キャッシュの印を付ける）
  * 3. 直近の往復（そのまま）
- * 4. 今の発言
+ * 4. 今の発言（キャッシュの印を付け、次の回に 3 と合わせて安く読めるようにする）
  *
  * 声の会話中かどうかは毎回変わりうるので、印の後ろに置く。
  */
@@ -44,7 +44,10 @@ class PromptBuilder @Inject constructor() {
         ),
         messages = unsummarized(session, history)
             .filter { it.isSendable() }
-            .map { LlmMessage(it.speaker.toRole(), it.text) },
+            .map { LlmMessage(it.speaker.toRole(), it.text) }
+            .let { sent ->
+                sent.dropLast(1) + listOfNotNull(sent.lastOrNull()?.copy(cached = true))
+            },
         maxTokens = if (inVoice) settings.replyMaxTokensVoice else settings.replyMaxTokensText,
         tools = listOf(END_CONVERSATION)
     )

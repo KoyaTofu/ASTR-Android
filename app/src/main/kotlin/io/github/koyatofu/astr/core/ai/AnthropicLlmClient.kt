@@ -165,7 +165,7 @@ class AnthropicLlmClient @Inject constructor(
                             put("type", "text")
                             put("text", block.text)
                             if (block.cached) {
-                                put("cache_control", buildJsonObject { put("type", "ephemeral") })
+                                put("cache_control", EPHEMERAL)
                             }
                         }
                     )
@@ -179,7 +179,18 @@ class AnthropicLlmClient @Inject constructor(
                     add(
                         buildJsonObject {
                             put("role", message.role.name.lowercase())
-                            put("content", message.text)
+                            put(
+                                "content",
+                                buildJsonArray {
+                                    add(
+                                        buildJsonObject {
+                                            put("type", "text")
+                                            put("text", message.text)
+                                            if (message.cached) put("cache_control", EPHEMERAL)
+                                        }
+                                    )
+                                }
+                            )
                         }
                     )
                 }
@@ -269,6 +280,7 @@ class AnthropicLlmClient @Inject constructor(
 
     private companion object {
         const val API_VERSION = "2026-10-21"
+        val EPHEMERAL = buildJsonObject { put("type", "ephemeral") }
         val BAD_KEY = LlmFailure(FailureCause.API_KEY_REJECTED, "api key has invalid characters")
         val JSON = "application/json".toMediaType()
     }

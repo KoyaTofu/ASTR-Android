@@ -22,8 +22,8 @@ data class LlmRequest(
 /** 指示の一部。[cached] なら、この塊の終わりにキャッシュの印を付ける。 */
 data class PromptBlock(val text: String, val cached: Boolean = false)
 
-/** AI に送る会話の 1 件。 */
-data class LlmMessage(val role: Role, val text: String) {
+/** AI に送る会話の 1 件。[cached] なら、この件の終わりにキャッシュの印を付ける。 */
+data class LlmMessage(val role: Role, val text: String, val cached: Boolean = false) {
     /**
      * Messages API の `role` の値。API の呼び方に合わせた送るための型。
      *
