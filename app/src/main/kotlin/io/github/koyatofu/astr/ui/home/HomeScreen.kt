@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +38,13 @@ fun HomeScreen(uiState: HomeUiState, onOpenSettings: () -> Unit, modifier: Modif
         modifier = modifier.fillMaxSize(),
         topBar = {
             // 会話の画面ができるまでの仮の入口。右上に設定のボタンだけ置く
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // ステータスバーの下に置く。Scaffold の topBar は自分では避けない
+                    .statusBarsPadding(),
+                contentAlignment = Alignment.CenterEnd
+            ) {
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         painterResource(R.drawable.ic_settings),
