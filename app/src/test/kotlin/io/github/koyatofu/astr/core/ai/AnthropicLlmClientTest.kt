@@ -30,7 +30,10 @@ class AnthropicLlmClientTest {
             PromptBlock("要約", cached = true),
             PromptBlock("今日の日付")
         ),
-        messages = listOf(LlmMessage(LlmMessage.Role.USER, "こんにちは")),
+        messages = listOf(
+            LlmMessage(LlmMessage.Role.USER, "前の発言"),
+            LlmMessage(LlmMessage.Role.USER, "こんにちは", cached = true)
+        ),
         maxTokens = 1_024
     )
 
@@ -125,7 +128,7 @@ class AnthropicLlmClientTest {
     /**
      * 番号：TEST-CONV-17
      * 確かめること：送る中身に、キャッシュの印、拡張思考の停止、API キーのヘッダーが入ること。
-     * 成功の条件：印を頼んだ 2 つの塊だけに印が付き、thinking が disabled で、x-api-key が渡した値になる。
+     * 成功の条件：指示と会話の両方で、印を頼んだものだけに印が付き、thinking が disabled で、x-api-key が渡した値になる。
      */
     @Test
     fun stream_request_hasCacheMarksThinkingOffAndKeyHeader() = runTest {
@@ -137,6 +140,10 @@ class AnthropicLlmClientTest {
         val body = Json.parseToJsonElement(recorded.body!!.utf8()).jsonObject
         val system = body["system"]!!.jsonArray.map { it.jsonObject }
         assertEquals(listOf(true, true, false), system.map { it["cache_control"] is JsonObject })
+        val messages = body["messages"]!!.jsonArray.map {
+            it.jsonObject["content"]!!.jsonArray.single().jsonObject
+        }
+        assertEquals(listOf(false, true), messages.map { it["cache_control"] is JsonObject })
         assertEquals("disabled", body["thinking"]!!.jsonObject["type"]!!.jsonPrimitive.content)
         assertEquals(apiKey.value, recorded.headers["x-api-key"])
     }

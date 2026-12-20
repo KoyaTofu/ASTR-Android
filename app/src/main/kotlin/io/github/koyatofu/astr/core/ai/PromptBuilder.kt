@@ -1,0 +1,130 @@
+package io.github.koyatofu.astr.core.ai
+
+import io.github.koyatofu.astr.data.conversation.ChatSession
+import io.github.koyatofu.astr.data.conversation.Message
+import io.github.koyatofu.astr.data.conversation.MessageStatus
+import io.github.koyatofu.astr.data.conversation.Speaker
+import io.github.koyatofu.astr.data.settings.AstrSettings
+import javax.inject.Inject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * AI に送るものを、仕様書の 6 章の順に組み立てる部品。状態は持たない。
+ *
+ * 1. 双子への指示と道具の説明（毎回同じ。キャッシュの印を付ける）
+ * 2. 会話セッションの要約（まとめ直すときだけ変わる。キャッシュの印を付ける）
+ * 3. 直近の往復（そのまま）
+ * 4. 今の発言（キャッシュの印を付け、次の回に 3 と合わせて安く読めるようにする）
+ *
+ * 声の会話中かどうかは毎回変わりうるので、印の後ろに置く。
+ */
+class PromptBuilder @Inject constructor() {
+
+    /**
+     * 会話の返事を頼む中身を作る。
+     *
+     * [history] は会話セッションの議事録で、最後の行が今の発言。
+     * 要約済みの行、返事待ちの行、失敗した返事は送らない。
+     */
+    fun conversationRequest(
+        settings: AstrSettings,
+        session: ChatSession,
+        history: List<Message>,
+        inVoice: Boolean
+    ): LlmRequest = LlmRequest(
+        model = settings.model,
+        system = listOfNotNull(
+            PromptBlock(INSTRUCTION, cached = true),
+            session.summary?.let { PromptBlock("$SUMMARY_HEADER\n$it", cached = true) },
+            PromptBlock(if (inVoice) VOICE_MODE else TEXT_MODE)
+        ),
+        messages = unsummarized(session, history)
+            .filter { it.isSendable() }
+            .map { LlmMessage(it.speaker.toRole(), it.text) }
+            .let { sent ->
+                sent.dropLast(1) + listOfNotNull(sent.lastOrNull()?.copy(cached = true))
+            },
+        maxTokens = if (inVoice) settings.replyMaxTokensVoice else settings.replyMaxTokensText,
+        tools = listOf(END_CONVERSATION)
+    )
+
+    /**
+     * 要約に回す往復を決める。返事を受け取り終えた後に呼ぶ。
+     *
+     * 返事まで終わった往復を数え、「直近履歴往復数 + 要約単位往復数」に達したら、古い方から
+     * 要約単位往復数だけを返す。まだなら null。1 往復は、ユーザーの発言 1 つとその返事。
+     * 返事のない発言（返事待ちの今の発言など）は数えない。失敗した返事は要約にも入れない。
+     */
+    fun foldPlan(settings: AstrSettings, session: ChatSession, history: List<Message>): FoldPlan? {
+        val rows = unsummarized(session, history).filter { it.status != MessageStatus.PENDING }
+        val lastReply = rows.indexOfLast { it.speaker == Speaker.AI }
+        val answered = rows.take(lastReply + 1)
+        val turnStarts = answered.indices.filter { answered[it].speaker == Speaker.USER }
+        if (turnStarts.size < settings.recentHistoryTurns + settings.summaryBatchTurns) return null
+        val folded = answered.take(turnStarts[settings.summaryBatchTurns])
+        return FoldPlan(
+            messages = folded.filter { it.isSendable() },
+            summarizedMessageId = folded.last().id
+        )
+    }
+
+    private fun unsummarized(session: ChatSession, history: List<Message>): List<Message> {
+        val until = session.summarizedMessageId ?: return history
+        return history.filter { it.id > until }
+    }
+
+    private fun Message.isSendable() = status != MessageStatus.PENDING &&
+        !(speaker == Speaker.AI && status == MessageStatus.FAILED)
+
+    private fun Speaker.toRole() = when (this) {
+        Speaker.USER -> LlmMessage.Role.USER
+        Speaker.AI -> LlmMessage.Role.ASSISTANT
+    }
+
+    private companion object {
+        const val INSTRUCTION =
+            "あなたは ASTR の双子です。ユーザーの対等な相棒として、標準的な話し方で話します。\n" +
+                "声の会話中は、1〜3 文くらいの短い返事にします。" +
+                "テキストの会話では、必要なら長く答えて構いません。\n" +
+                "ユーザーが「おやすみ」「またね」などで会話を終える意思を示したら、" +
+                "短くあいさつしてから end_conversation を使います。迷ったら使いません。"
+        const val SUMMARY_HEADER = "ここまでの会話の要約："
+        const val VOICE_MODE = "今は声の会話中です。"
+        const val TEXT_MODE = "今はテキストの会話です。"
+
+        val END_CONVERSATION = LlmTool(
+            name = "end_conversation",
+            description = "声の会話を終える。ユーザーが会話を終える意思を示したときだけ使う。",
+            inputSchema = objectSchema(
+                "sleep" to "ユーザーがこれから寝るなら true、寝ないなら false"
+            )
+        )
+
+        private fun objectSchema(vararg booleans: Pair<String, String>): JsonObject =
+            buildJsonObject {
+                put("type", "object")
+                put(
+                    "properties",
+                    buildJsonObject {
+                        booleans.forEach { (name, description) ->
+                            put(
+                                name,
+                                buildJsonObject {
+                                    put("type", "boolean")
+                                    put("description", description)
+                                }
+                            )
+                        }
+                    }
+                )
+                put("required", buildJsonArray { booleans.forEach { add(it.first) } })
+            }
+    }
+}
+
+/** 要約に回す行と、要約の後に要約済み議事録 ID にする値。 */
+data class FoldPlan(val messages: List<Message>, val summarizedMessageId: Long)
