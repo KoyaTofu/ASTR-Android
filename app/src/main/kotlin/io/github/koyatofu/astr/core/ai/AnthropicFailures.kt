@@ -5,8 +5,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
 
 /** 仕様書の 5 章の表に合わせて、Anthropic の応答を失敗の原因に分ける。 */
 internal object AnthropicFailures {
@@ -15,8 +14,8 @@ internal object AnthropicFailures {
     /** HTTP の状態コードと、本文の `error` から分ける。 */
     fun fromStatus(status: Int, body: String): LlmFailure {
         val error = errorOf(body)
-        val type = error?.get("type")?.jsonPrimitive?.content
-        val code = (error?.get("details") as? JsonObject)?.get("error_code")?.jsonPrimitive?.content
+        val type = error.string("type")
+        val code = (error?.get("details") as? JsonObject).string("error_code")
         val cause = when {
             status == 401 || status == 403 -> FailureCause.API_KEY_REJECTED
             status == 402 -> FailureCause.NO_CREDIT
@@ -29,7 +28,7 @@ internal object AnthropicFailures {
 
     /** ストリームの途中で届いた `error` イベントから分ける。 */
     fun fromStreamError(data: JsonObject): LlmFailure {
-        val type = (data["error"] as? JsonObject)?.get("type")?.jsonPrimitive?.content
+        val type = (data["error"] as? JsonObject).string("type")
         val cause = when (type) {
             "overloaded_error", "api_error", "rate_limit_error" -> FailureCause.UNAVAILABLE
             else -> FailureCause.BROKEN_RESPONSE
@@ -47,6 +46,9 @@ internal object AnthropicFailures {
     fun broken(detail: String) = LlmFailure(FailureCause.BROKEN_RESPONSE, detail)
 
     private fun errorOf(body: String): JsonObject? = runCatching {
-        Json.parseToJsonElement(body).jsonObject["error"]?.jsonObject
-    }.getOrNull()
+        Json.parseToJsonElement(body) as? JsonObject
+    }.getOrNull()?.get("error") as? JsonObject
+
+    private fun JsonObject?.string(key: String) =
+        (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 }

@@ -25,7 +25,11 @@ class AnthropicLlmClientTest {
     private val apiKey = ApiKey("sk-ant-test-SECRET")
     private val request = LlmRequest(
         model = "claude-haiku-5-5",
-        system = listOf(PromptBlock("指示", cached = true), PromptBlock("要約", cached = true)),
+        system = listOf(
+            PromptBlock("指示", cached = true),
+            PromptBlock("要約", cached = true),
+            PromptBlock("今日の日付")
+        ),
         messages = listOf(LlmMessage(LlmMessage.Role.USER, "こんにちは")),
         maxTokens = 1_024
     )
@@ -121,7 +125,7 @@ class AnthropicLlmClientTest {
     /**
      * 番号：TEST-CONV-17
      * 確かめること：送る中身に、キャッシュの印、拡張思考の停止、API キーのヘッダーが入ること。
-     * 成功の条件：指示の 2 つの塊に印が付き、thinking が disabled で、x-api-key が渡した値になる。
+     * 成功の条件：印を頼んだ 2 つの塊だけに印が付き、thinking が disabled で、x-api-key が渡した値になる。
      */
     @Test
     fun stream_request_hasCacheMarksThinkingOffAndKeyHeader() = runTest {
@@ -132,7 +136,7 @@ class AnthropicLlmClientTest {
         val recorded = server.takeRequest()
         val body = Json.parseToJsonElement(recorded.body!!.utf8()).jsonObject
         val system = body["system"]!!.jsonArray.map { it.jsonObject }
-        assertTrue(system.all { it["cache_control"] is JsonObject })
+        assertEquals(listOf(true, true, false), system.map { it["cache_control"] is JsonObject })
         assertEquals("disabled", body["thinking"]!!.jsonObject["type"]!!.jsonPrimitive.content)
         assertEquals(apiKey.value, recorded.headers["x-api-key"])
     }
@@ -177,6 +181,10 @@ class AnthropicLlmClientTest {
         assertEquals(FailureCause.BROKEN_RESPONSE, failureOf(sse("{not json")).cause)
         assertEquals(
             FailureCause.BROKEN_RESPONSE,
+            failureOf(sse("""{"type":"message_start","message":null}""", "[1]")).cause
+        )
+        assertEquals(
+            FailureCause.BROKEN_RESPONSE,
             failureOf(sse("""{"type":"content_block_stop"}""")).cause
         )
         server.close()
@@ -219,6 +227,24 @@ class AnthropicLlmClientTest {
 
         assertFalse(failure.detail.contains(apiKey.value))
         assertFalse(apiKey.toString().contains(apiKey.value))
+    }
+
+    /**
+     * 番号：TEST-CONV-31
+     * 確かめること：ヘッダーに使えない文字（改行）を含む API キーでも、例外を投げず、失敗の文に API キーが出ないこと。
+     * 成功の条件：返事と API キーの確認の両方が API キーの失敗を返し、説明に API キーの値が含まれない。
+     */
+    @Test
+    fun badKeyCharacters_returnFailureWithoutKey() = runTest {
+        val pasted = ApiKey("sk-ant-test-SECRET\n")
+
+        val streamed = client.stream(pasted, request).toList().single() as LlmEvent.Failed
+        val checked = client.checkApiKey(pasted, "claude-haiku-5-5") as ApiKeyCheck.Invalid
+
+        listOf(streamed.failure, checked.failure).forEach {
+            assertEquals(FailureCause.API_KEY_REJECTED, it.cause)
+            assertFalse(it.detail.contains("SECRET"))
+        }
     }
 
     // endregion

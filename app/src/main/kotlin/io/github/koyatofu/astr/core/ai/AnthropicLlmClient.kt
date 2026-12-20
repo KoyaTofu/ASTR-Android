@@ -1,5 +1,6 @@
 package io.github.koyatofu.astr.core.ai
 
+import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import java.io.IOException
 import javax.inject.Inject
@@ -15,7 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
@@ -33,13 +34,16 @@ class AnthropicLlmClient @Inject constructor(
 ) : LlmClient {
 
     override fun stream(apiKey: ApiKey, request: LlmRequest): Flow<LlmEvent> = callbackFlow {
-        val call = http.newCall(
-            Request.Builder()
-                .url(baseUrl.resolve("v1/messages")!!)
-                .headers(apiKey)
+        val call = newCall(apiKey) {
+            url(baseUrl.resolve("v1/messages")!!)
                 .post(requestJson(request).toString().toRequestBody(JSON))
-                .build()
-        )
+        }
+        if (call == null) {
+            send(LlmEvent.Failed(BAD_KEY))
+            close()
+            awaitClose()
+            return@callbackFlow
+        }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (!call.isCanceled()) {
@@ -55,6 +59,8 @@ class AnthropicLlmClient @Inject constructor(
                     response.use { readResponse(it) { event -> trySendBlocking(event) } }
                 } catch (e: IOException) {
                     LlmEvent.Failed(AnthropicFailures.fromIo(e))
+                } catch (e: RuntimeException) {
+                    LlmEvent.Failed(AnthropicFailures.broken(e::class.simpleName ?: "error"))
                 }
                 if (!call.isCanceled()) trySendBlocking(last)
                 close()
@@ -64,9 +70,8 @@ class AnthropicLlmClient @Inject constructor(
     }
 
     override suspend fun checkApiKey(apiKey: ApiKey, model: String): ApiKeyCheck {
-        val call = http.newCall(
-            Request.Builder().url(baseUrl.resolve("v1/models/$model")!!).headers(apiKey).build()
-        )
+        val call = newCall(apiKey) { url(baseUrl.resolve("v1/models/$model")!!) }
+            ?: return ApiKeyCheck.Invalid(BAD_KEY)
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -87,6 +92,10 @@ class AnthropicLlmClient @Inject constructor(
                         }
                     } catch (e: IOException) {
                         ApiKeyCheck.Invalid(AnthropicFailures.fromIo(e))
+                    } catch (e: RuntimeException) {
+                        ApiKeyCheck.Invalid(
+                            AnthropicFailures.broken(e::class.simpleName ?: "error")
+                        )
                     }
                     cont.resume(result)
                 }
@@ -120,8 +129,23 @@ class AnthropicLlmClient @Inject constructor(
         return LlmEvent.Failed(AnthropicFailures.broken("stream ended early"))
     }
 
-    private fun Request.Builder.headers(apiKey: ApiKey) = header("x-api-key", apiKey.value)
-        .header("anthropic-version", API_VERSION)
+    /**
+     * API キーのヘッダーを付けて呼び出しを作る。
+     * 貼り付けた API キーにヘッダーに使えない文字（改行など）があると、OkHttp は API キーを
+     * 含む文で例外を投げる。その例外は捨て、null を返す。
+     */
+    private fun newCall(apiKey: ApiKey, configure: Request.Builder.() -> Request.Builder): Call? =
+        try {
+            http.newCall(
+                Request.Builder()
+                    .header("x-api-key", apiKey.value)
+                    .header("anthropic-version", API_VERSION)
+                    .configure()
+                    .build()
+            )
+        } catch (_: IllegalArgumentException) {
+            null
+        }
 
     /** 指示、会話、道具を Messages API の形にする。拡張思考は切り、返事の速さを優先する。 */
     private fun requestJson(request: LlmRequest): JsonObject = buildJsonObject {
@@ -187,7 +211,7 @@ class AnthropicLlmClient @Inject constructor(
         fun read(event: JsonObject): LlmEvent? {
             when (event.string("type")) {
                 "message_start" -> {
-                    val usage = event["message"]?.jsonObject?.get("usage")?.jsonObject
+                    val usage = (event["message"] as? JsonObject)?.get("usage") as? JsonObject
                     tokens = tokens.copy(
                         input = usage.long("input_tokens"),
                         cacheWrite = usage.long("cache_creation_input_tokens"),
@@ -196,7 +220,7 @@ class AnthropicLlmClient @Inject constructor(
                 }
 
                 "content_block_start" -> {
-                    val block = event["content_block"]?.jsonObject
+                    val block = event["content_block"] as? JsonObject
                     if (block?.string("type") == "tool_use") {
                         toolName = block.string("name")
                         toolInput.clear()
@@ -204,7 +228,7 @@ class AnthropicLlmClient @Inject constructor(
                 }
 
                 "content_block_delta" -> {
-                    val delta = event["delta"]?.jsonObject
+                    val delta = event["delta"] as? JsonObject
                     when (delta?.string("type")) {
                         "text_delta" -> emit(LlmEvent.TextDelta(delta.string("text").orEmpty()))
                         "input_json_delta" -> toolInput.append(delta.string("partial_json"))
@@ -220,8 +244,9 @@ class AnthropicLlmClient @Inject constructor(
                 }
 
                 "message_delta" -> {
-                    stopReason = event["delta"]?.jsonObject?.string("stop_reason") ?: stopReason
-                    val usage = event["usage"]?.jsonObject
+                    stopReason =
+                        (event["delta"] as? JsonObject)?.string("stop_reason") ?: stopReason
+                    val usage = event["usage"] as? JsonObject
                     tokens = tokens.copy(output = usage.long("output_tokens"))
                 }
 
@@ -235,11 +260,13 @@ class AnthropicLlmClient @Inject constructor(
         private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)
             ?.takeIf { it.isString }?.content
 
-        private fun JsonObject?.long(key: String) = (this?.get(key) as? JsonPrimitive)?.long ?: 0L
+        private fun JsonObject?.long(key: String) =
+            (this?.get(key) as? JsonPrimitive)?.longOrNull ?: 0L
     }
 
     private companion object {
         const val API_VERSION = "2026-10-21"
+        val BAD_KEY = LlmFailure(FailureCause.API_KEY_REJECTED, "api key has invalid characters")
         val JSON = "application/json".toMediaType()
     }
 }
