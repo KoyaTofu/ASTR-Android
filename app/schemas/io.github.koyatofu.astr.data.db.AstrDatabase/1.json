@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "51571f5b36cbba2e5c4f14cc5e9254b2",
+    "identityHash": "6adbbfcce38144ad275b9f8862437548",
     "entities": [
       {
         "tableName": "chat_sessions",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` TEXT NOT NULL, `started_at` INTEGER NOT NULL, `ended_at` INTEGER, `summary` TEXT, `summarized_until` INTEGER)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `session_date` TEXT NOT NULL, `started_at` INTEGER NOT NULL, `ended_at` INTEGER, `summary` TEXT, `summarized_message_id` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -15,8 +15,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "day",
-            "columnName": "day",
+            "fieldPath": "sessionDate",
+            "columnName": "session_date",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -37,8 +37,8 @@
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "summarizedUntil",
-            "columnName": "summarized_until",
+            "fieldPath": "summarizedMessageId",
+            "columnName": "summarized_message_id",
             "affinity": "INTEGER"
           }
         ],
@@ -50,13 +50,13 @@
         },
         "indices": [
           {
-            "name": "index_chat_sessions_day",
+            "name": "index_chat_sessions_session_date",
             "unique": false,
             "columnNames": [
-              "day"
+              "session_date"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_chat_sessions_day` ON `${TABLE_NAME}` (`day`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chat_sessions_session_date` ON `${TABLE_NAME}` (`session_date`)"
           }
         ]
       },
@@ -230,7 +230,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '51571f5b36cbba2e5c4f14cc5e9254b2')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6adbbfcce38144ad275b9f8862437548')"
     ]
   }
 }

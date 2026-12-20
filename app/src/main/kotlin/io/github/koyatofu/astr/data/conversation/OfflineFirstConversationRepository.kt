@@ -12,9 +12,10 @@ internal class OfflineFirstConversationRepository @Inject constructor(
     private val dao: ConversationDao,
     private val clock: Clock
 ) : ConversationRepository {
-    override suspend fun currentSession(day: LocalDate): Result<ChatSession> = dataCatching {
-        dao.currentSession(day, clock.now()).toModel()
-    }
+    override suspend fun currentSession(sessionDate: LocalDate): Result<ChatSession> =
+        dataCatching {
+            dao.currentSession(sessionDate, clock.now()).toModel()
+        }
 
     override fun observeSession(id: Long): Flow<ChatSession?> = dao.observeSession(id).map {
         it?.toModel()
@@ -54,8 +55,8 @@ internal class OfflineFirstConversationRepository @Inject constructor(
     override suspend fun saveSummary(
         sessionId: Long,
         summary: String,
-        summarizedUntil: Long
-    ): Result<Unit> = dataCatching { dao.saveSummary(sessionId, summary, summarizedUntil) }
+        summarizedMessageId: Long
+    ): Result<Unit> = dataCatching { dao.saveSummary(sessionId, summary, summarizedMessageId) }
 
     override suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int> =
         dataCatching {

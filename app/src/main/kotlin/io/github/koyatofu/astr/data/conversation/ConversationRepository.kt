@@ -7,11 +7,11 @@ import kotlinx.coroutines.flow.Flow
 /** 会話セッションと議事録と要約。 */
 interface ConversationRepository : Repository {
     /**
-     * [day]（日の区切りで数えた今日）の会話セッションを返す。
+     * [sessionDate]（日の区切りで数えた今日）の会話セッションを返す。
      *
-     * 今続いている会話セッションの会話日が [day] でなければ、閉じてから新しく始める。
+     * 今続いている会話セッションの会話日付が [sessionDate] でなければ、閉じてから新しく始める。
      */
-    suspend fun currentSession(day: LocalDate): Result<ChatSession>
+    suspend fun currentSession(sessionDate: LocalDate): Result<ChatSession>
 
     fun observeSession(id: Long): Flow<ChatSession?>
 
@@ -29,7 +29,11 @@ interface ConversationRepository : Repository {
     suspend fun finishReply(messageId: Long, reply: FinishedReply): Result<Unit>
 
     /** 要約と、要約に入れた最後の議事録の行を、一緒に保存する。 */
-    suspend fun saveSummary(sessionId: Long, summary: String, summarizedUntil: Long): Result<Unit>
+    suspend fun saveSummary(
+        sessionId: Long,
+        summary: String,
+        summarizedMessageId: Long
+    ): Result<Unit>
 
     /** 残っている返事待ちの行を、予備の文 [text] と原因 [cause] を入れて、すべて失敗で閉じる。閉じた行の数を返す。 */
     suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int>

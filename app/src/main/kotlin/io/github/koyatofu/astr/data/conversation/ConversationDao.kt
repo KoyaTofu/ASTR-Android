@@ -23,16 +23,16 @@ internal abstract class ConversationDao {
     abstract suspend fun findSession(id: Long): ChatSessionEntity?
 
     /**
-     * [day] の会話セッションを返す。
+     * [sessionDate] の会話セッションを返す。
      *
-     * 今続いている会話セッションの会話日が [day] ならそれを返す。違えば閉じてから新しく始める。
+     * 今続いている会話セッションの会話日付が [sessionDate] ならそれを返す。違えば閉じてから新しく始める。
      * 続いている会話セッションは、いつも 1 つだけにする。
      */
     @Transaction
-    open suspend fun currentSession(day: LocalDate, now: Instant): ChatSessionEntity {
-        findOpenSession()?.takeIf { it.day == day }?.let { return it }
+    open suspend fun currentSession(sessionDate: LocalDate, now: Instant): ChatSessionEntity {
+        findOpenSession()?.takeIf { it.sessionDate == sessionDate }?.let { return it }
         endOpenSessions(now)
-        val id = insertSession(ChatSessionEntity(day = day, startedAt = now))
+        val id = insertSession(ChatSessionEntity(sessionDate = sessionDate, startedAt = now))
         return checkNotNull(findSession(id)) { "会話セッションを作れなかった" }
     }
 
@@ -40,7 +40,7 @@ internal abstract class ConversationDao {
     abstract fun observeSession(id: Long): Flow<ChatSessionEntity?>
 
     @Query(
-        "UPDATE chat_sessions SET summary = :summary, summarized_until = :until WHERE id = :id"
+        "UPDATE chat_sessions SET summary = :summary, summarized_message_id = :until WHERE id = :id"
     )
     abstract suspend fun updateSummary(id: Long, summary: String, until: Long): Int
 

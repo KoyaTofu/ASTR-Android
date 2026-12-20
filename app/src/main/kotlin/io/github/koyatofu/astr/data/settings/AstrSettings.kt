@@ -23,8 +23,8 @@ data class AstrSettings(
     val foldTurns: Int = 10,
     val monthlyBudgetYen: Int = 500,
     val yenPerUsd: Int = 150,
-    val budgetNotice80Month: YearMonth? = null,
-    val budgetNotice100Month: YearMonth? = null
+    val budgetNotice80YearMonth: YearMonth? = null,
+    val budgetNotice100YearMonth: YearMonth? = null
 )
 
 /** 100 万トークンあたりの単価。100 万分の 1 ドル単位（0.10 ドルなら 100,000）。 */

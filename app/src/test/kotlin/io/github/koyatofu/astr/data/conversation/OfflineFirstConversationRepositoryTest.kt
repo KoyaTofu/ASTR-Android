@@ -63,7 +63,7 @@ class OfflineFirstConversationRepositoryTest {
 
         assertEquals(first.id, again.id)
         assertNotEquals(first.id, tomorrow.id)
-        assertEquals(today.plusDays(1), tomorrow.day)
+        assertEquals(today.plusDays(1), tomorrow.sessionDate)
         assertNull(tomorrow.endedAt)
         assertEquals(clock.now(), repository.observeSession(first.id).first()!!.endedAt)
     }
@@ -211,7 +211,7 @@ class OfflineFirstConversationRepositoryTest {
 
         val saved = repository.observeSession(session.id).first()!!
         assertEquals("要約", saved.summary)
-        assertEquals(until, saved.summarizedUntil)
+        assertEquals(until, saved.summarizedMessageId)
     }
 
     /**
@@ -230,7 +230,7 @@ class OfflineFirstConversationRepositoryTest {
         assertTrue(result.isFailure)
         val saved = repository.observeSession(session.id).first()!!
         assertNull(saved.summary)
-        assertNull(saved.summarizedUntil)
+        assertNull(saved.summarizedMessageId)
     }
 
     // endregion

@@ -10,11 +10,11 @@ import kotlin.time.Instant
  */
 data class ChatSession(
     val id: Long,
-    val day: LocalDate,
+    val sessionDate: LocalDate,
     val startedAt: Instant,
     val endedAt: Instant?,
     val summary: String?,
-    val summarizedUntil: Long?
+    val summarizedMessageId: Long?
 )
 
 /** 議事録の 1 行。発言 1 つ、または返事 1 つ。 */

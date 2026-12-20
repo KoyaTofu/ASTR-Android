@@ -66,8 +66,8 @@ class DataStoreSettingsRepositoryTest {
             foldTurns = 8,
             monthlyBudgetYen = 800,
             yenPerUsd = 155,
-            budgetNotice80Month = YearMonth.of(2026, 12),
-            budgetNotice100Month = YearMonth.of(2026, 11)
+            budgetNotice80YearMonth = YearMonth.of(2026, 12),
+            budgetNotice100YearMonth = YearMonth.of(2026, 11)
         )
         val writerScope = CoroutineScope(backgroundScope.coroutineContext + Job())
         val writer = PreferenceDataStoreFactory.create(scope = writerScope) { file }
@@ -85,22 +85,22 @@ class DataStoreSettingsRepositoryTest {
      * 成功の条件：空に戻した後に読むと、どちらの月も null。
      */
     @Test
-    fun update_clearNoticeMonths_removesThem() = runTest {
+    fun update_clearNoticeYearMonths_removesThem() = runTest {
         val (repository, _) = repository()
         repository.update {
             it.copy(
-                budgetNotice80Month = YearMonth.of(2026, 12),
-                budgetNotice100Month = YearMonth.of(2026, 12)
+                budgetNotice80YearMonth = YearMonth.of(2026, 12),
+                budgetNotice100YearMonth = YearMonth.of(2026, 12)
             )
         }.getOrThrow()
 
         repository.update {
-            it.copy(budgetNotice80Month = null, budgetNotice100Month = null)
+            it.copy(budgetNotice80YearMonth = null, budgetNotice100YearMonth = null)
         }.getOrThrow()
 
         val read = repository.settings.first()
-        assertNull(read.budgetNotice80Month)
-        assertNull(read.budgetNotice100Month)
+        assertNull(read.budgetNotice80YearMonth)
+        assertNull(read.budgetNotice100YearMonth)
     }
 
     // endregion

@@ -95,8 +95,8 @@ internal class DataStoreSettingsRepository @Inject constructor(
             foldTurns = this[Keys.FOLD_TURNS] ?: d.foldTurns,
             monthlyBudgetYen = this[Keys.MONTHLY_BUDGET_YEN] ?: d.monthlyBudgetYen,
             yenPerUsd = this[Keys.YEN_PER_USD] ?: d.yenPerUsd,
-            budgetNotice80Month = this[Keys.NOTICE_80_MONTH]?.let(YearMonth::parse),
-            budgetNotice100Month = this[Keys.NOTICE_100_MONTH]?.let(YearMonth::parse)
+            budgetNotice80YearMonth = this[Keys.NOTICE_80_YEAR_MONTH]?.let(YearMonth::parse),
+            budgetNotice100YearMonth = this[Keys.NOTICE_100_YEAR_MONTH]?.let(YearMonth::parse)
         )
     }
 
@@ -119,8 +119,8 @@ internal class DataStoreSettingsRepository @Inject constructor(
         this[Keys.FOLD_TURNS] = s.foldTurns
         this[Keys.MONTHLY_BUDGET_YEN] = s.monthlyBudgetYen
         this[Keys.YEN_PER_USD] = s.yenPerUsd
-        setOrRemove(Keys.NOTICE_80_MONTH, s.budgetNotice80Month?.toString())
-        setOrRemove(Keys.NOTICE_100_MONTH, s.budgetNotice100Month?.toString())
+        setOrRemove(Keys.NOTICE_80_YEAR_MONTH, s.budgetNotice80YearMonth?.toString())
+        setOrRemove(Keys.NOTICE_100_YEAR_MONTH, s.budgetNotice100YearMonth?.toString())
     }
 
     private fun MutablePreferences.setOrRemove(key: Preferences.Key<String>, value: String?) {
@@ -146,7 +146,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val FOLD_TURNS = intPreferencesKey("fold_turns")
         val MONTHLY_BUDGET_YEN = intPreferencesKey("monthly_budget_yen")
         val YEN_PER_USD = intPreferencesKey("yen_per_usd")
-        val NOTICE_80_MONTH = stringPreferencesKey("budget_notice_80_month")
-        val NOTICE_100_MONTH = stringPreferencesKey("budget_notice_100_month")
+        val NOTICE_80_YEAR_MONTH = stringPreferencesKey("budget_notice_80_year_month")
+        val NOTICE_100_YEAR_MONTH = stringPreferencesKey("budget_notice_100_year_month")
     }
 }
