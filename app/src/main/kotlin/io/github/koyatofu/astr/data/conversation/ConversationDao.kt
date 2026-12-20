@@ -64,7 +64,7 @@ internal abstract class ConversationDao {
 
     @Query(
         """
-        UPDATE messages SET text = :text, status = :status, failure = :failure, farewell = :farewell
+        UPDATE messages SET text = :text, status = :status, failure = :failure
         WHERE id = :id AND status = 'PENDING'
         """
     )
@@ -72,8 +72,7 @@ internal abstract class ConversationDao {
         id: Long,
         text: String,
         status: MessageStatus,
-        failure: FailureCause?,
-        farewell: Farewell?
+        failure: FailureCause?
     ): Int
 
     @Query(

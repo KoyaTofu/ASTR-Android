@@ -46,8 +46,7 @@ internal class OfflineFirstConversationRepository @Inject constructor(
                 messageId,
                 reply.text,
                 reply.status,
-                reply.failure,
-                reply.farewell
+                reply.failure
             )
             check(changed == 1) { "返事待ちの行ではない" }
         }

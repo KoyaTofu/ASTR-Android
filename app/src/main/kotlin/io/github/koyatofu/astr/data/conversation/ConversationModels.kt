@@ -27,8 +27,7 @@ data class Message(
     val text: String,
     val status: MessageStatus,
     val failure: FailureCause?,
-    val hasAttachments: Boolean,
-    val farewell: Farewell?
+    val hasAttachments: Boolean
 )
 
 /** 議事録に足す行。返事は、返事待ちの行として足し、終わったら [FinishedReply] で書き換える。 */
@@ -45,8 +44,7 @@ data class NewMessage(
 data class FinishedReply(
     val text: String,
     val status: MessageStatus,
-    val failure: FailureCause? = null,
-    val farewell: Farewell? = null
+    val failure: FailureCause? = null
 )
 
 /** 話者。リモコンの呼び出し元の種類（Caller）と同じ呼び方にそろえる。 */
@@ -80,6 +78,3 @@ enum class FailureCause {
     /** 返事を待つ間にアプリが終了した。起動時に返事待ちの行を閉じるときに使う。 */
     INTERRUPTED
 }
-
-/** T-1 で会話を終えたときの、寝る意思のあり・なし。 */
-enum class Farewell { SLEEP, NOT_SLEEP }

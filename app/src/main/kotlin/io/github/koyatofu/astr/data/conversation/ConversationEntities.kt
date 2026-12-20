@@ -43,8 +43,7 @@ internal data class MessageEntity(
     val text: String,
     val status: MessageStatus,
     val failure: FailureCause? = null,
-    @ColumnInfo(name = "has_attachments") val hasAttachments: Boolean = false,
-    val farewell: Farewell? = null
+    @ColumnInfo(name = "has_attachments") val hasAttachments: Boolean = false
 ) {
     fun toModel() = Message(
         id = id,
@@ -55,7 +54,6 @@ internal data class MessageEntity(
         text = text,
         status = status,
         failure = failure,
-        hasAttachments = hasAttachments,
-        farewell = farewell
+        hasAttachments = hasAttachments
     )
 }

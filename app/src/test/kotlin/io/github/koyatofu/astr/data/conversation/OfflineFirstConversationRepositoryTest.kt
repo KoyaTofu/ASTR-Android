@@ -105,14 +105,13 @@ class OfflineFirstConversationRepositoryTest {
 
         val result = repository.finishReply(
             reply,
-            FinishedReply("おやすみ。", MessageStatus.OK, farewell = Farewell.SLEEP)
+            FinishedReply("おやすみ。", MessageStatus.OK)
         )
 
         assertTrue(result.isSuccess)
         val row = repository.observeMessages(session.id).first().single()
         assertEquals("おやすみ。", row.text)
         assertEquals(MessageStatus.OK, row.status)
-        assertEquals(Farewell.SLEEP, row.farewell)
     }
 
     /**

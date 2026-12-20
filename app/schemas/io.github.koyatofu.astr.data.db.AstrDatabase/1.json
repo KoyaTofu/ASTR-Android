@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "97bc337c4781a986dcdeacd1745a8522",
+    "identityHash": "51571f5b36cbba2e5c4f14cc5e9254b2",
     "entities": [
       {
         "tableName": "chat_sessions",
@@ -62,7 +62,7 @@
       },
       {
         "tableName": "messages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `session_id` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `speaker` TEXT NOT NULL, `input` TEXT NOT NULL, `text` TEXT NOT NULL, `status` TEXT NOT NULL, `failure` TEXT, `has_attachments` INTEGER NOT NULL, `farewell` TEXT, FOREIGN KEY(`session_id`) REFERENCES `chat_sessions`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `session_id` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `speaker` TEXT NOT NULL, `input` TEXT NOT NULL, `text` TEXT NOT NULL, `status` TEXT NOT NULL, `failure` TEXT, `has_attachments` INTEGER NOT NULL, FOREIGN KEY(`session_id`) REFERENCES `chat_sessions`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
         "fields": [
           {
             "fieldPath": "id",
@@ -116,11 +116,6 @@
             "columnName": "has_attachments",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "farewell",
-            "columnName": "farewell",
-            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -235,7 +230,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '97bc337c4781a986dcdeacd1745a8522')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '51571f5b36cbba2e5c4f14cc5e9254b2')"
     ]
   }
 }
