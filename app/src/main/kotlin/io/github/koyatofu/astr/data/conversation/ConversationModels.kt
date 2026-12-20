@@ -47,12 +47,26 @@ data class FinishedReply(
     val failure: FailureCause? = null
 )
 
-/** 話者。リモコンの呼び出し元の種類（Caller）と同じ呼び方にそろえる。 */
+/**
+ * 話者。リモコンの呼び出し元の種類（Caller）と同じ呼び方にそろえる。
+ *
+ * 値の名前を文字で DB に保存する。名前を変えるときは移行が要る。
+ */
 enum class Speaker { USER, AI }
 
-/** 声かテキストか。返事では、声の会話中だったか。 */
+/**
+ * 声かテキストか。返事では、声の会話中だったか。
+ *
+ * 値の名前を文字で DB に保存する。名前を変えるときは移行が要る。
+ */
 enum class InputKind { VOICE, TEXT }
 
+/**
+ * 議事録の行の状態。
+ *
+ * 値の名前を文字で DB に保存する。名前を変えるときは移行が要る。
+ * ConversationDao の SQL が `'PENDING'` と `'FAILED'` を文字で書いているので、名前を変えるときは合わせて直す。
+ */
 enum class MessageStatus {
     /** 返事待ち。起動時に残っていたら失敗で閉じる。 */
     PENDING,
@@ -63,7 +77,11 @@ enum class MessageStatus {
     FAILED
 }
 
-/** 返事に失敗した原因。仕様書の 5 章の表に合わせる。 */
+/**
+ * 返事に失敗した原因。仕様書の 5 章の表に合わせる。
+ *
+ * 値の名前を文字で DB に保存する。名前を変えるときは移行が要る。
+ */
 enum class FailureCause {
     NO_NETWORK,
     DEADLINE,

@@ -11,6 +11,7 @@ internal interface UsageDao {
     @Insert
     suspend fun insert(usage: UsageEntity)
 
+    /** 列の別名を [UsageTotal] のプロパティの名前に合わせる。 */
     @Query(
         """
         SELECT COUNT(*) AS calls, COALESCE(SUM(cost_micro_usd), 0) AS costMicroUsd

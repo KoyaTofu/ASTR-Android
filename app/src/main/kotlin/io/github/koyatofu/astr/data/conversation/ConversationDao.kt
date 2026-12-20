@@ -62,6 +62,7 @@ internal abstract class ConversationDao {
     @Query("SELECT * FROM messages WHERE session_id = :sessionId ORDER BY created_at, id")
     abstract fun observeMessages(sessionId: Long): Flow<List<MessageEntity>>
 
+    /** `'PENDING'` は [MessageStatus.PENDING] の名前。 */
     @Query(
         """
         UPDATE messages SET text = :text, status = :status, failure = :failure
@@ -75,6 +76,7 @@ internal abstract class ConversationDao {
         failure: FailureCause?
     ): Int
 
+    /** `'FAILED'` と `'PENDING'` は [MessageStatus] の名前。 */
     @Query(
         "UPDATE messages SET status = 'FAILED', failure = :failure, text = :text WHERE status = 'PENDING'"
     )
