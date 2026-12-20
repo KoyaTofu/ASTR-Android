@@ -1,0 +1,147 @@
+package io.github.koyatofu.astr.feature.profile
+
+import io.github.koyatofu.astr.arch.feature.ConflictPolicy
+import io.github.koyatofu.astr.arch.feature.Feature
+import io.github.koyatofu.astr.arch.remote.Call
+import io.github.koyatofu.astr.arch.remote.Receipt
+import io.github.koyatofu.astr.core.ai.ApiKey
+import io.github.koyatofu.astr.core.ai.ApiKeyCheck
+import io.github.koyatofu.astr.core.ai.LlmClient
+import io.github.koyatofu.astr.data.conversation.FailureCause
+import io.github.koyatofu.astr.data.settings.AstrSettings
+import io.github.koyatofu.astr.data.settings.SettingsRepository
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * 双子の設定の機能（F2-7、F2-8 のうち基本の会話で使う部分）。
+ *
+ * API キーを確かめてから保存する、消す、目安額とドル円レートを変える。
+ * 状態には API キーの末尾 4 文字だけを持ち、API キーそのものは持たない。
+ */
+@Singleton
+class TwinProfileFeature @Inject constructor(
+    private val settings: SettingsRepository,
+    private val llm: LlmClient,
+    clock: Clock
+) : Feature<TwinProfileState>(TwinProfileState(), clock, Policy) {
+
+    /**
+     * 保存されている値を読み直して、状態に載せる。設定の画面を開いたときに呼ぶ。
+     *
+     * API キーが読めない（復号できないなど）ときは、保存されていないものとして扱う。
+     * 設定が壊れたときは API キーを入れ直してもらう、というデータの仕様に合わせる。
+     */
+    suspend fun load(call: Call): Receipt<Unit> = handle(call) {
+        val current = settings.settings.first()
+        val apiKey = settings.readApiKey().getOrNull()
+        state = state.copy(
+            loaded = true,
+            apiKeyTail = apiKey?.let(::tailOf),
+            apiKeyCheck = ApiKeyStatus.NotChecked,
+            monthlyBudgetYen = current.monthlyBudgetYen,
+            usdJpyRate = current.usdJpyRate
+        )
+        Receipt.Done(Unit)
+    }
+
+    /**
+     * API キーを確かめ、使えたときだけ保存する。
+     *
+     * 使えなかったときは保存せず、理由を状態に載せて「実行した」を返す。前の API キーはそのまま残る。
+     */
+    suspend fun saveApiKey(call: Call, apiKey: ApiKey): Receipt<Unit> = handle(call) {
+        val trimmed = apiKey.value.trim()
+        if (trimmed.isEmpty()) return@handle Receipt.Rejected("API キーが空")
+        val model = settings.settings.first().model
+        val check = withTimeoutOrNull(CHECK_DEADLINE) { llm.checkApiKey(ApiKey(trimmed), model) }
+        when (check) {
+            ApiKeyCheck.Valid -> {
+                settings.saveApiKey(trimmed).getOrElse { return@handle Receipt.Failed(it) }
+                state = state.copy(apiKeyTail = tailOf(trimmed), apiKeyCheck = ApiKeyStatus.Usable)
+            }
+
+            is ApiKeyCheck.Invalid ->
+                state = state.copy(apiKeyCheck = ApiKeyStatus.Unusable(check.failure.cause))
+
+            null -> state = state.copy(apiKeyCheck = ApiKeyStatus.Unusable(FailureCause.DEADLINE))
+        }
+        Receipt.Done(Unit)
+    }
+
+    suspend fun clearApiKey(call: Call): Receipt<Unit> = handle(call) {
+        settings.clearApiKey().getOrElse { return@handle Receipt.Failed(it) }
+        state = state.copy(apiKeyTail = null, apiKeyCheck = ApiKeyStatus.NotChecked)
+        Receipt.Done(Unit)
+    }
+
+    /** 月の目安額（円）を変える。1 円から [MAX_BUDGET_YEN] 円まで。 */
+    suspend fun setMonthlyBudget(call: Call, yen: Int): Receipt<Unit> = handle(call) {
+        if (yen !in 1..MAX_BUDGET_YEN) return@handle Receipt.Rejected("目安額が範囲の外: $yen")
+        settings.update { it.copy(monthlyBudgetYen = yen) }
+            .getOrElse { return@handle Receipt.Failed(it) }
+        state = state.copy(monthlyBudgetYen = yen)
+        Receipt.Done(Unit)
+    }
+
+    /** ドル円レート（1 ドルあたりの円）を変える。1 から [MAX_USD_JPY_RATE] まで。 */
+    suspend fun setUsdJpyRate(call: Call, rate: Int): Receipt<Unit> = handle(call) {
+        if (rate !in 1..MAX_USD_JPY_RATE) return@handle Receipt.Rejected("ドル円レートが範囲の外: $rate")
+        settings.update { it.copy(usdJpyRate = rate) }
+            .getOrElse { return@handle Receipt.Failed(it) }
+        state = state.copy(usdJpyRate = rate)
+        Receipt.Done(Unit)
+    }
+
+    /**
+     * 既定の決まりから「同じ内容が続いたら断る」を外したもの。
+     *
+     * 設定は同じ値を何度書いても結果が変わらない。また、つながらずに確かめられなかった API キーを、
+     * すぐにもう一度試せるようにしたい。AI はこの機能を呼ばないので、ほかの決まりも要らない。
+     * API キーの確認がネットを待つので、時間の上限は既定より長くする。
+     */
+    private object Policy : ConflictPolicy(timeout = 30.seconds) {
+        override fun check(call: Call, recent: List<Call>): Receipt<Nothing>? = null
+    }
+
+    companion object {
+        /** API キーの確認を待つ時間。過ぎたら「つながらない」として扱う。 */
+        val CHECK_DEADLINE: Duration = 20.seconds
+
+        const val MAX_BUDGET_YEN = 1_000_000
+        const val MAX_USD_JPY_RATE = 10_000
+
+        /** 画面に出す末尾の文字数。 */
+        private const val TAIL_LENGTH = 4
+
+        private fun tailOf(apiKey: String): String = apiKey.takeLast(TAIL_LENGTH)
+    }
+}
+
+/** 設定の画面に出す状態。値の初期値は [AstrSettings] と同じ。 */
+data class TwinProfileState(
+    /** 保存されている値を一度でも読んだか。読むまでは画面に値を出さない。 */
+    val loaded: Boolean = false,
+    /** 保存されている API キーの末尾 4 文字。保存されていなければ null。 */
+    val apiKeyTail: String? = null,
+    val apiKeyCheck: ApiKeyStatus = ApiKeyStatus.NotChecked,
+    val monthlyBudgetYen: Int = AstrSettings().monthlyBudgetYen,
+    val usdJpyRate: Int = AstrSettings().usdJpyRate
+)
+
+/** 直前に入れた API キーを確かめた結果。 */
+sealed interface ApiKeyStatus {
+    /** この画面ではまだ確かめていない。 */
+    data object NotChecked : ApiKeyStatus
+
+    /** 使えたので保存した。 */
+    data object Usable : ApiKeyStatus
+
+    /** 使えなかったので保存していない。[cause] は理由。 */
+    data class Unusable(val cause: FailureCause) : ApiKeyStatus
+}

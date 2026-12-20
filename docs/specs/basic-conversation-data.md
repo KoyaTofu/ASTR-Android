@@ -83,7 +83,7 @@ AI を 1 回呼ぶごとに 1 行です。
 | --- | --- | --- | --- | --- | --- | --- |
 | 主キー | 使用量 ID | id | INTEGER | | 自動採番 | |
 | 索引 | 呼び出し日時 | created_at | INTEGER | | – | |
-| | 用途 | purpose | TEXT | | – | `CONVERSATION`（会話の返事）、`SUMMARY`（要約）、`API_KEY_CHECK`（API キーの確認） |
+| | 用途 | purpose | TEXT | | – | `CONVERSATION`（会話の返事）、`SUMMARY`（要約） |
 | | モデル名 | model | TEXT | | – | 例：`claude-haiku-5-5` |
 | | 入力トークン数 | input_tokens | INTEGER | | – | |
 | | 出力トークン数 | output_tokens | INTEGER | | – | |
@@ -93,11 +93,11 @@ AI を 1 回呼ぶごとに 1 行です。
 
 - 索引は created_at です。今月の合計を、月の初め以後の行だけで数えるためです。
 - 費用は、呼んだ時点の単価で計算して残します。後で単価やモデルを変えても、過去の分が変わらないようにするためです。
-- 費用はドルで残し、画面に出すときに換算率で円にします。
+- 費用はドルで残し、画面に出すときにドル円レートで円にします。
 
 ## 5. 設定
 
-DataStore に置きます。画面で変えられるのは、今は API キー、目安額、換算率だけです。ほかは値として持ち、画面は後で足します。
+DataStore に置きます。画面で変えられるのは、今は API キー、目安額、ドル円レートだけです。ほかは値として持ち、画面は後で足します。
 
 「空」の列は、DataStore に値がないことを許すかです。値がなければ初期値を使います。
 
@@ -119,8 +119,8 @@ DataStore に置きます。画面で変えられるのは、今は API キー�
 | 文字の返事最大トークン数 | reply_max_tokens_text | INTEGER | ○ | 4,096 | |
 | 直近履歴往復数 | recent_history_turns | INTEGER | ○ | 20 | 1 以上。要約せず原文のまま AI に送る往復の数 |
 | 要約単位往復数 | summary_batch_turns | INTEGER | ○ | 10 | 1 以上。直近履歴往復数にこれを足した数になったら、古いこの数だけを要約に回す |
-| 月間目安額 | monthly_budget_yen | INTEGER | ○ | 500 | 円 |
-| ドル円レート | usd_jpy_rate | INTEGER | ○ | 150 | 1 ドルあたりの円 |
+| 月間目安額 | monthly_budget_yen | INTEGER | ○ | 500 | 円。1〜1,000,000 |
+| ドル円レート | usd_jpy_rate | INTEGER | ○ | 150 | 1 ドルあたりの円。1〜10,000 |
 | 目安額 80% 通知済み年月 | budget_notice_80_year_month | TEXT | ○ | 空 | `2026-12` の形。同じ月には 2 回出さない |
 | 目安額 100% 通知済み年月 | budget_notice_100_year_month | TEXT | ○ | 空 | 同上 |
 

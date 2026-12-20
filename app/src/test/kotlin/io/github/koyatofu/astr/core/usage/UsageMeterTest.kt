@@ -1,9 +1,7 @@
 package io.github.koyatofu.astr.core.usage
 
 import io.github.koyatofu.astr.arch.FakeClock
-import io.github.koyatofu.astr.data.settings.AstrSettings
-import io.github.koyatofu.astr.data.settings.ModelPrice
-import io.github.koyatofu.astr.data.settings.SettingsRepository
+import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.data.usage.UsageRecord
@@ -103,21 +101,5 @@ class UsageMeterTest {
                 val counted = list.filter { it.createdAt >= since }
                 UsageTotal(counted.size, counted.sumOf { it.costMicroUsd })
             }
-    }
-
-    private class FakeSettingsRepository : SettingsRepository {
-        override val settings = MutableStateFlow(AstrSettings(price = ModelPrice()))
-        override val hasApiKey = MutableStateFlow(false)
-
-        override suspend fun update(transform: (AstrSettings) -> AstrSettings): Result<Unit> {
-            settings.value = transform(settings.value)
-            return Result.success(Unit)
-        }
-
-        override suspend fun readApiKey(): Result<String?> = Result.success(null)
-
-        override suspend fun saveApiKey(apiKey: String): Result<Unit> = Result.success(Unit)
-
-        override suspend fun clearApiKey(): Result<Unit> = Result.success(Unit)
     }
 }
