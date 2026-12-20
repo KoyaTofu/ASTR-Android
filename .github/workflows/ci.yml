@@ -26,6 +26,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # 実機で上書きインストールできるように、毎回同じデバッグ用の鍵で署名する。
+      # Secret がなければ、実行ごとに作られる鍵で署名する。
+      - name: デバッグ用の署名鍵を置く
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+          fi
+
       - name: ビルド・単体テスト・Lint・ktlint
         run: ./gradlew assembleDebug testDebugUnitTest lintDebug ktlintCheck
 
@@ -35,3 +46,10 @@ jobs:
         with:
           name: reports
           path: app/build/reports/
+
+      - name: デバッグ APK を保存
+        uses: actions/upload-artifact@v7
+        with:
+          name: astr-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
