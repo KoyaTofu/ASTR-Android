@@ -34,7 +34,7 @@
 | | 開始日時 | started_at | INTEGER | | – | |
 | | 終了日時 | ended_at | INTEGER | ○ | 空 | 空の行が、今続いている会話セッション。空の行は 1 つだけ |
 | | 要約 | summary | TEXT | ○ | 空 | この会話セッションの議事録のうち、最初の行から「要約済み議事録 ID」の行までを、AI が短くまとめた文。AI に送るときは、その行までの代わりにこれを送る。ほかの会話セッションの話は入れない |
-| | 要約済み議事録 ID | summarized_message_id | INTEGER | ○ | 空 | 要約に入れた最後の議事録の行の messages.id。この会話セッションの行だけを指す |
+| | 要約済み議事録 ID | summarized_message_id | INTEGER | ○ | 空 | 要約に入れた最後の行の messages.id。この会話セッションの行だけを指す |
 
 - 話すときは、今続いている会話セッションを使います。その会話日付が今日（4 時区切り）でなければ、終了日時を入れて閉じ、新しく始めます（TEST-CONV-33）。
 - summary と summarized_message_id は、必ず一緒に書き換えます（TEST-CONV-30）。
@@ -82,14 +82,14 @@ AI を 1 回呼ぶごとに 1 行です。
 | キー | 項目名 | 列名 | 型 | 空 | 初期値 | ルール |
 | --- | --- | --- | --- | --- | --- | --- |
 | 主キー | 使用量 ID | id | INTEGER | | 自動採番 | |
-| 索引 | 呼び出し日時 | created_at | INTEGER | | – | AI を呼んだ時刻 |
+| 索引 | 呼び出し日時 | created_at | INTEGER | | – | |
 | | 用途 | purpose | TEXT | | – | `CONVERSATION`（会話の返事）、`SUMMARY`（要約）、`API_KEY_CHECK`（API キーの確認） |
-| | モデル名 | model | TEXT | | – | 使ったモデルの名前。例：`claude-haiku-5-5` |
-| | 入力トークン数 | input_tokens | INTEGER | | – | 入力のトークン数。0 以上 |
-| | 出力トークン数 | output_tokens | INTEGER | | – | 出力のトークン数。0 以上 |
-| | キャッシュ書き込みトークン数 | cache_write_tokens | INTEGER | | – | キャッシュに書き込んだトークン数。0 以上 |
-| | キャッシュ読み込みトークン数 | cache_read_tokens | INTEGER | | – | キャッシュから読み込んだトークン数。0 以上 |
-| | 費用 | cost_micro_usd | INTEGER | | – | そのときの単価で計算した費用。100 万分の 1 ドル単位（1 ドルなら 1,000,000） |
+| | モデル名 | model | TEXT | | – | 例：`claude-haiku-5-5` |
+| | 入力トークン数 | input_tokens | INTEGER | | – | |
+| | 出力トークン数 | output_tokens | INTEGER | | – | |
+| | キャッシュ書き込みトークン数 | cache_write_tokens | INTEGER | | – | |
+| | キャッシュ読み込みトークン数 | cache_read_tokens | INTEGER | | – | |
+| | 費用 | cost_micro_usd | INTEGER | | – | 呼んだときの単価で計算する。100 万分の 1 ドル単位（1 ドルなら 1,000,000） |
 
 - 索引は created_at です。今月の合計を、月の初め以後の行だけで数えるためです。
 - 費用は、呼んだ時点の単価で計算して残します。後で単価やモデルを変えても、過去の分が変わらないようにするためです。
@@ -103,9 +103,9 @@ DataStore に置きます。画面で変えられるのは、今は API キー�
 
 | 項目名 | キー名 | 型 | 空 | 初期値 | ルール |
 | --- | --- | --- | --- | --- | --- |
-| API キー初期化ベクトル | api_key_iv | TEXT | ○ | 空 | 暗号化に使った値（Base64）。API キーと一緒に入れて一緒に消す |
-| API キー暗号文 | api_key_data | TEXT | ○ | 空 | 暗号化した API キー（Base64）。空なら API キーなし |
-| モデル名 | model | TEXT | ○ | `claude-haiku-5-5` | Messages API に渡すモデルの名前 |
+| API キー初期化ベクトル | api_key_iv | TEXT | ○ | 空 | Base64。API キー暗号文と一緒に入れて一緒に消す |
+| API キー暗号文 | api_key_data | TEXT | ○ | 空 | Base64。空なら API キーなし |
+| モデル名 | model | TEXT | ○ | `claude-haiku-5-5` | |
 | 入力単価 | price_input_micro_usd | INTEGER | ○ | 100,000 | 100 万トークンあたり、100 万分の 1 ドル単位（0.10 ドル） |
 | 出力単価 | price_output_micro_usd | INTEGER | ○ | 500,000 | 同上（0.50 ドル） |
 | キャッシュ書き込み単価 | price_cache_write_micro_usd | INTEGER | ○ | 125,000 | 同上（0.125 ドル） |
@@ -115,8 +115,8 @@ DataStore に置きます。画面で変えられるのは、今は API キー�
 | 初回文締め切り | first_sentence_timeout_seconds | INTEGER | ○ | 10 | 秒 |
 | 文間締め切り | sentence_gap_timeout_seconds | INTEGER | ○ | 10 | 秒 |
 | 返事全体締め切り | reply_timeout_seconds | INTEGER | ○ | 60 | 秒 |
-| 声の会話時最大トークン数 | max_tokens_voice | INTEGER | ○ | 1,024 | トークン数 |
-| 通常時最大トークン数 | max_tokens_text | INTEGER | ○ | 4,096 | トークン数 |
+| 声の会話時最大トークン数 | max_tokens_voice | INTEGER | ○ | 1,024 | |
+| 通常時最大トークン数 | max_tokens_text | INTEGER | ○ | 4,096 | |
 | そのまま送る往復数 | raw_turns | INTEGER | ○ | 20 | 1 以上 |
 | 要約往復数 | fold_turns | INTEGER | ○ | 10 | 1 以上。そのまま送る往復数がこれを足した数になったら、古いこの数だけを要約に回す |
 | 月間目安額 | monthly_budget_yen | INTEGER | ○ | 500 | 円 |
