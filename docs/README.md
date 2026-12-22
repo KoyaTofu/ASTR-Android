@@ -1,0 +1,47 @@
+# 文書の対応表
+
+ファイル名は英語なので、日本語の名前と中身をここに並べます。フォルダごとに分けています。
+
+## 決まったこと（design）
+
+上の 5 つは、決める順に並べています。
+
+| 名前 | ファイル | 中身 |
+| --- | --- | --- |
+| 構想のマインドマップ | [concept-mindmap.md](design/concept-mindmap.md) | 何を目指し、何をしないか |
+| ユーザーシナリオ | [user-scenarios.md](design/user-scenarios.md) | 一日の中でどう使うか |
+| ユースケース一覧 | [usecases.md](design/usecases.md) | 利用者ができること（UC2-7 など）と部品の番号、作る時期 |
+| 機能一覧 | [features.md](design/features.md) | リモコンのボタン（F-001 など）の一覧。まだ 1 件だけ |
+| 全体の設計 | [architecture.md](design/architecture.md) | アプリ全体の仕組みと処理の流れ |
+| 汎用アーキテクチャ | [architecture-base.md](design/architecture-base.md) | 土台のクラスとファイルの置き場所 |
+| 声かけの制約 | [voice-wake-constraints.md](design/voice-wake-constraints.md) | 声で起動するときの Android の制約 |
+
+## 判断の理由（adr）
+
+| 名前 | ファイル | 中身 |
+| --- | --- | --- |
+| 判断の一覧 | [README.md](adr/README.md) | D-01 などの判断の番号、題名、状態。1 件ずつのファイルへ進める |
+
+## 仕様書（specs）
+
+| 名前 | ファイル | 中身 |
+| --- | --- | --- |
+| 基本の会話 | [basic-conversation.md](specs/basic-conversation.md) | 双子と声や文字で話す動き |
+| 基本の会話のデータ | [basic-conversation-data.md](specs/basic-conversation-data.md) | 会話で保存するデータの表 |
+
+## 進め方の決まり（rules）
+
+| 名前 | ファイル | 中身 |
+| --- | --- | --- |
+| 依頼と認識合わせ | [alignment.md](rules/alignment.md) | 人と AI の分担、シートの書き方 |
+| 用語集 | [glossary.md](rules/glossary.md) | 言葉の意味と、使わない言い方 |
+| データの表の書き方 | [data-tables.md](rules/data-tables.md) | 表の列と、名前の付け方 |
+| テストの方針 | [testing.md](rules/testing.md) | テストの種類、番号、書き方 |
+| AI 開発の根拠 | [ai-development.md](rules/ai-development.md) | 今の進め方にした理由 |
+
+## 手順（guides）
+
+| 名前 | ファイル | 中身 |
+| --- | --- | --- |
+| API キーの用意 | [api-key.md](guides/api-key.md) | API キーの作り方。アプリからも開く |
+| 実機で試す | [device-test.md](guides/device-test.md) | 作ったアプリをスマホに入れる手順 |
