@@ -34,7 +34,7 @@ flowchart TD
     end
     C1["TwinAgent・EventWatcher・各画面の ViewModel"] -. 継承 .-> L1
     C2["UserRemote・AiRemote・EventRemote"] -. 継承 .-> L2
-    C3["ConversationFeature・AlarmFeature など"] -. 継承 .-> L3
+    C3["AlarmFeature・QuietModeFeature など"] -. 継承 .-> L3
     C4["ModeController・MicrophoneGate など"] -. 継承 .-> L4
     C5["ConversationRepository など 4 つ"] -. 継承 .-> L5
 ```
@@ -124,7 +124,7 @@ class AiRemote(private val quietMode: QuietModeFeature, log: CallLog, clock: Clo
 
 ### 機能（Feature）
 
-機能は、呼び出しを 1 つずつ処理します。下書きの状態で処理し、「実行した」のときだけ本物の状態に反映します。途中で失敗しても、状態が中途半端に残りません。
+機能は、呼び出しを 1 つずつ処理します。仕事中に来た呼び出しは、`waitTimeout` だけ待っても空かなければ断ります。下書きの状態で処理し、「実行した」のときだけ本物の状態に反映します。途中で失敗しても、状態が中途半端に残りません。
 
 ```kotlin
 // arch/feature/Feature.kt　機能の土台
@@ -148,8 +148,15 @@ abstract class Feature<S>(
         if (this in (coroutineContext[Holding]?.features ?: emptySet())) {
             return Receipt.Failed(IllegalStateException("機能の中から同じ機能を呼んだ"))
         }
-        return mutex.withLock {
-            withContext(Holding.add(coroutineContext, this)) {
+        var locked = false
+        try {
+            // 仕事中なら、少しだけ待って断る。鍵を受け取った直後の時間切れでも、鍵を返し忘れない
+            withTimeoutOrNull(policy.waitTimeout) {
+                mutex.lock()
+                locked = true
+            }
+            if (!locked) return Receipt.Rejected("実行中")
+            return withContext(Holding.add(coroutineContext, this)) {
                 forgetOld()
                 policy.check(call, recent)?.let { return@withContext it }
                 val draft = Draft(_changes.value.state)
@@ -158,7 +165,9 @@ abstract class Feature<S>(
                 } catch (e: TimeoutCancellationException) {
                     Receipt.Failed(e)
                 } catch (e: CancellationException) {
-                    throw e
+                    // 本当に止められたときだけ通す。部品から漏れたものは失敗にする
+                    currentCoroutineContext().ensureActive()
+                    Receipt.Failed(e)
                 } catch (e: Exception) {
                     Receipt.Failed(e)
                 }
@@ -171,6 +180,8 @@ abstract class Feature<S>(
                 }
                 receipt
             }
+        } finally {
+            if (locked) mutex.unlock()
         }
     }
 
@@ -194,6 +205,11 @@ abstract class Feature<S>(
 | `window` | 決まりの判定で振り返る時間 | 5 分 |
 | `maxRecent` | 振り返る呼び出しの件数の上限 | 32 件 |
 | `timeout` | 1 回の処理の時間の上限 | 5 秒 |
+| `waitTimeout` | 前の仕事が終わるのを待つ時間の上限。過ぎたら断る | 1 秒 |
+
+アラームと時間割の機能、聞かないモードの機能、窓口係は、`waitTimeout` を 10 秒にします。前の仕事の上限（5 秒）より長いので、前の仕事が 1 つなら断られません。それでも断られたら、押した側がもう一度押します。
+
+双子の設定の機能は、API キーの確認に 10 秒まで待つので、`timeout` を 15 秒にします。今のコードは 20 秒と 30 秒で、確かめられなくても「実行した」を返します。土台のコードを直す PR で合わせます。土台は失敗のとき状態を変えないので、使えなかった原因を状態に載せる方法も、その PR の前に決めます。
 
 CallLog の件数の上限と、連鎖の深さの上限（`MAX_CHAIN`）は、アプリ全体で 1 つです。CallLog の上限は、Hilt で作るときに渡します。
 
@@ -228,11 +244,11 @@ abstract class StateWatcher<R : Remote>(
     }
 }
 
-// 例：聞かないモードが終わったら、あいさつを呼ぶ
+// 例：寝る時間になったら、夜の整理を始める
 class EventWatcher(...) : StateWatcher<EventRemote>(...) {
     override fun start() {
         watch(quietMode.changes) { change ->
-            if (change.state.justEnded) remote.greet(cause = change.cause)
+            if (change.state.sleepStarted) remote.startNightReview(cause = change.cause)
         }
     }
 }
@@ -251,7 +267,7 @@ Android の Service や BroadcastReceiver は、Android のクラスを継承す
 | ① `recent` がたまり続ける | 当てはまる。古い呼び出しを捨てていなかった | 決まりの判定に要る時間（`policy.window`）より古いものを捨てる。件数にも上限を置く。CallLog も件数に上限を置く |
 | ② 見張り同士の無限ループ | 当てはまる。A を見て B を変え、B を見て A を変えると止まらない | Call に「きっかけの Call」を持たせ、連鎖の深さを数える。深さが上限を超えたら断り、記録に残す |
 | ③ 見張りの中の例外で、見張りが止まる | 当てはまる。例外 1 回で、その見張りは二度と動かない | 1 回ごとに例外を受け止め、記録して見張りを続ける。スコープは SupervisorJob を持つものにし、他の見張りを巻き込まない |
-| ④ `Mutex` の再入で止まる | 決まりを守れば起きないが、破ったときに止まるのが危ない | 同じ機能の中からの呼び出しを見つけたら、待たずに失敗を返す。処理には時間の上限も付ける |
+| ④ `Mutex` の再入で止まる | 決まりを守れば起きないが、破ったときに止まるのが危ない | 同じ機能の中からの呼び出しを見つけたら、待たずに失敗を返す。処理の時間にも、順番を待つ時間にも上限を付ける |
 
 ③ と同じ考えで、リモコンと機能も例外を受け止めます。例外は「失敗した」の受付票に変えて、記録に残します。全体の設計の「結果は成功か理由つきの失敗で返す」と同じです。
 
@@ -269,7 +285,7 @@ Android の Service や BroadcastReceiver は、Android のクラスを継承す
 
 土台のテストで確かめる項目です。テストコードの各テストのコメントに、同じ番号を書きます。番号の付け方は[テストの方針](../rules/testing.md)に従います。
 
-TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TEST-ARCH-08 以降は、3 章の土台が約束するほかの振る舞いです。
+TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TEST-ARCH-08 以降は、3 章の土台が約束するほかの振る舞いです。TEST-ARCH-15〜17 は、土台のコードを直す PR で足します。
 
 | 番号 | 確かめること |
 | --- | --- |
@@ -281,12 +297,15 @@ TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TE
 | TEST-ARCH-06 | 処理が時間の上限を超えたら、状態を変えずに失敗が返る |
 | TEST-ARCH-07 | 中身の変わらない「実行した」では、`changes` が変わらず、見張りが動かない |
 | TEST-ARCH-08 | 「実行した」のときだけ状態に反映し、失敗したら状態を変えない |
-| TEST-ARCH-09 | 同時に呼ばれても、1 つずつ順に処理する |
+| TEST-ARCH-09 | 同時に呼ばれても、中で混ざらず 1 つずつ処理する |
 | TEST-ARCH-10 | 本当のキャンセルは通し、部品から漏れたキャンセルは「失敗した」にする |
 | TEST-ARCH-11 | リモコンは、呼び出し元の種類を付けて機能を呼び、例外も含めて受付票を記録する |
 | TEST-ARCH-12 | ぶつかったときの既定の決まり（全体の設計の 5 章）に従う |
 | TEST-ARCH-13 | 画面の ViewModel が、受付票を画面の状態に変える |
 | TEST-ARCH-14 | 状態を持つ部品が、状態を `StateFlow` で公開する |
+| TEST-ARCH-15 | 仕事中に来た呼び出しは、`waitTimeout` を過ぎたら「断った」になり、状態を変えない |
+| TEST-ARCH-16 | `waitTimeout` の間に前の仕事が終われば、断られずに実行される |
+| TEST-ARCH-17 | 待つ締め切りと鍵の受け取りが重なっても、次の呼び出しが動く |
 
 ## 5. ASTR で継承して作るクラス
 
@@ -294,6 +313,9 @@ TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TE
 
 ```mermaid
 flowchart TD
+    subgraph 窓口係
+        FD["TwinFrontDesk（名前は案）"]
+    end
     subgraph 呼び出し元
         VM[画面と ViewModel]
         TA[TwinAgent]
@@ -308,7 +330,6 @@ flowchart TD
         CR[Caller / Receipt / CallLog]
     end
     subgraph 機能
-        F1[ConversationFeature]
         F2[QuietModeFeature]
         F3[AlarmFeature]
         F4[MemoryFeature]
@@ -318,13 +339,18 @@ flowchart TD
         K1[LlmClient / PromptBuilder]
         K2[SpeechToText / SpeechOutput]
         K3[MicrophoneGate / ModeController]
-        K4[ExactAlarmScheduler / TimetableCalculator]
+        K4[ExactAlarmScheduler / TimetableCalculator / AlarmRinger]
         K5[AstrNotifier / NetworkMonitor]
     end
     subgraph データ
         D1[Conversation / Memory / Timetable / Settings Repository]
         D2["AstrDatabase（Room） / DataStore"]
     end
+    FD -- 言葉と返事 --- TA
+    VM -- 会話のボタン --> FD
+    FD -- 使う --> K2
+    FD -- 使う --> K3
+    FD -- 議事録 --> D1
     呼び出し元 -- 押す --> リモコン
     リモコン -- 呼び出し元の種類つきで呼ぶ --> 機能
     機能 -- 使う --> 部品
@@ -332,7 +358,7 @@ flowchart TD
     機能 -. 状態を見る .-> 呼び出し元
 ```
 
-矢印は、上の層から下の層への「使う」だけです。点線は、呼び出し元が機能と部品の状態を見るところです。
+矢印は、上の層から下の層への「使う」だけです。点線は、呼び出し元が機能と部品の状態を見るところです。窓口係は 5 つの層の外にあり、リモコンも機能も呼びません（[全体の設計](architecture.md)の 3 章）。
 
 ### 層ごとのクラス
 
@@ -340,22 +366,23 @@ flowchart TD
 
 | 層 | クラス | 役割 |
 | --- | --- | --- |
-| 呼び出し元 | 各画面と ViewModel | 状態を表示し、操作されたら UserRemote を押す。権限の確認画面もここから出す |
-| 呼び出し元 | TwinAgent | 進行役（AI を使って会話を進める役）。会話の状態を見て LLM に考えさせ、道具と返事を AiRemote から入れる |
-| 呼び出し元 | AstrVoiceService | 常駐サービス（C3-5）。音声認識の結果を見て、UserRemote の「発言する」を押す |
-| 呼び出し元 | AlarmReceiver | Android のアラームを受けて EventRemote を押す。通知の操作も同じ形で受ける |
-| 呼び出し元 | EventWatcher | 状態の変化を見張り、機能を連動させる。返事待ちの締め切りも見る |
-| リモコン | UserRemote / AiRemote / EventRemote | 呼び出し元の種類ごとの入口。AiRemote は LLM に渡す道具の説明も作る |
+| 呼び出し元 | 各画面と ViewModel | 状態を表示し、機能のボタンが押されたら UserRemote を押す。会話のボタンでは窓口係を直接呼ぶ。権限の確認画面もここから出す |
+| 呼び出し元 | TwinAgent | 進行役（AI を使って会話を進める役）。窓口係の状態を見て新しい発言に気づき、LLM に考えさせて返事を待つ。道具は AiRemote から押し、返事は窓口係に渡す |
+| 呼び出し元 | AstrVoiceService | 常駐サービス（C3-5）。声の会話の間、画面を閉じても窓口係が動き続けられるようにする |
+| 呼び出し元 | AlarmReceiver | 受信口。アラーム、タイマー、スヌーズなら、まず AlarmRinger で音を鳴らし、その後で EventRemote を押す。ほかの時刻の出来事と通知の操作では、EventRemote を押すだけ |
+| 呼び出し元 | EventWatcher | 状態の変化を見張り、機能を連動させる |
+| 窓口係 | TwinFrontDesk（名前は案） | 声と文字を受け、返事を読み上げて見せる。動作状態、議事録、返事待ちの締め切りを持つ（UC1、UC4-1） |
+| リモコン | UserRemote / AiRemote / EventRemote | 呼び出し元の種類ごとの入口。AiRemote は LLM に渡す道具の説明も作る（T-1 の説明だけは TwinAgent が足す） |
 | リモコン | Caller / Receipt / CallLog | 呼び出し元の種類、受付票、直近の呼び出しの記録 |
-| 機能 | ConversationFeature | 発言と返事を会話の状態に載せる。読み上げと会話の終わりも扱う（UC1） |
 | 機能 | QuietModeFeature | 聞かないモードの開始・終了・時間割（UC6） |
-| 機能 | AlarmFeature | アラーム、タイマー、この日だけの変更、あいさつの差し替え（UC5） |
+| 機能 | AlarmFeature | アラーム、タイマー、この日だけの変更、鳴った記録、止める操作（UC5） |
 | 機能 | MemoryFeature | 記憶の保存・検索・修正・削除と、その確認待ち（UC4） |
 | 機能 | TwinProfileFeature | 双子の名前・象徴・話し方と、初回の設定（UC2、UC3） |
 | 部品 | LlmClient / PromptBuilder | LLM を呼ぶ。双子への指示を組み立てる（C1-1、C1-2）。LlmClient は後で端末内の AI に差し替えられるようにする |
 | 部品 | SpeechToText / SpeechOutput | 声を文字に、文字を声にする。音の出口も持つ（C2-1〜C2-3、C2-5） |
 | 部品 | MicrophoneGate | マイクを開けられる唯一の場所。モードを直接見て、聞かないモード中は開かない（C2-4） |
 | 部品 | ModeController | 通常・聞かない・話せないの状態と優先順位（C3-1） |
+| 部品 | AlarmRinger（名前は案） | アプリに入れた機械音を、アラーム用の音量で鳴らす・止める。音が「なし」ならバイブだけにする。鳴っている間は専用の常駐サービスで動く。鳴っているかの状態を持つ（C2-5） |
 | 部品 | ExactAlarmScheduler / TimetableCalculator | 正確な時刻に起こす。時間割と例外日から次の時刻を計算する（C3-2、C3-3） |
 | 部品 | AstrNotifier / NetworkMonitor | ASTR 自身の通知と、ネットの接続状態（C5-4、C3-7） |
 | データ | ConversationRepository | 会話の議事録 |
@@ -364,21 +391,36 @@ flowchart TD
 | データ | SettingsRepository | 双子の設定、同意、初回設定が終わったか |
 | データ | AstrDatabase / DataStore | 実際の保存先。表のあるデータは Room、小さな設定は DataStore に置く |
 
-### 機能ごとに使うもの
+### 機能と窓口係が使うもの
 
-| 機能 | 使う部品 | 使うデータ |
+| 機能と窓口係 | 使う部品 | 使うデータ |
 | --- | --- | --- |
-| ConversationFeature | SpeechOutput、MicrophoneGate（SpeechToText 経由） | ConversationRepository |
+| 窓口係（TwinFrontDesk） | SpeechOutput、MicrophoneGate（SpeechToText 経由）、ModeController（見るだけ） | ConversationRepository、SettingsRepository（秒数などの設定の値） |
 | QuietModeFeature | ModeController、ExactAlarmScheduler、TimetableCalculator | TimetableRepository |
-| AlarmFeature | ExactAlarmScheduler、TimetableCalculator、SpeechOutput、AstrNotifier | TimetableRepository |
+| AlarmFeature | AlarmRinger（止める、状態を見る）、ExactAlarmScheduler、TimetableCalculator、AstrNotifier | TimetableRepository |
 | MemoryFeature | なし | MemoryRepository、ConversationRepository |
-| TwinProfileFeature | なし | SettingsRepository |
+| TwinProfileFeature | LlmClient（API キーの確認だけ） | SettingsRepository |
 
 ## 6. 例外と新しいライブラリ
 
 ### 呼び出し元が部品を直接使う例外
 
-例外は 1 つだけで、TwinAgent が LlmClient と PromptBuilder を直接使うことです。LLM に考えさせること自体は、アプリの状態を変えないためです。結果をアプリに反映するときは、必ず AiRemote を通します。
+例外は 2 つだけです。
+
+1 つ目は、TwinAgent が LlmClient と PromptBuilder を直接使うことです。LLM に考えさせること自体は、アプリの状態を変えないためです。結果を機能に反映するときは、必ず AiRemote を通します。
+
+2 つ目は、AlarmReceiver が AlarmRinger を直接使い、機械音を鳴らすことです。タイマーとスヌーズも同じです。機能が処理中でも、すぐ鳴らすためです（D-46）。次の決まりで作ります。
+
+- 鳴らすのに要る情報（アラームの番号、音を出すかバイブだけか）は、Android に登録するときに一緒に渡す。鳴らす時に保存データを読まない。
+- 音はアプリに入れておく。情報が読めないときは、既定の音で鳴らす。
+- 鳴っているかどうかは AlarmRinger の状態が正で、AlarmFeature はそれを見る。
+- 取り消しと同時に時刻が来たら、鳴らす側に倒す。
+- モードは見ない。どのモードでも同じように鳴らす。
+- 鳴っている間は、声の会話とは別の、アラーム専用の常駐サービスで鳴らし続ける。正確なアラームからなら、アプリを開いていなくても常駐サービスを始められる（[Android の決まり](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)）。
+
+スマホの電源が切れているときと、正確なアラームの権限がないときは、この形でも鳴らせません。権限がないことは、画面で案内します。
+
+窓口係は呼び出し元の層ではなく、声の部品を直接使います。状態の持ち方は機能の土台（`Feature`）と同じにし、1 つずつ処理して状態を公開します。リモコンは通らず、画面の ViewModel と進行役が直接呼びます。
 
 ### 新しく使うライブラリの予定
 
