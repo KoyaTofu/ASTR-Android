@@ -16,6 +16,14 @@
 | 汎用アーキテクチャ | [architecture-base.md](design/architecture-base.md) | 土台のクラスとファイルの置き場所 |
 | 声かけの制約 | [voice-wake-constraints.md](design/voice-wake-constraints.md) | 声で起動するときの Android の制約 |
 
+## 先のこと（future）
+
+今は使わない、「やるなら、こうする」という方針です。
+
+| 名前 | ファイル | 中身 |
+| --- | --- | --- |
+| 非同期の方針 | [async.md](future/async.md) | 機能が長い仕事を待つときの作り方 |
+
 ## 判断の理由（adr）
 
 | 名前 | ファイル | 中身 |
