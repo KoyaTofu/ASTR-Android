@@ -41,6 +41,9 @@ interface ConversationRepository : Repository {
     /** 発言か返事がある会話セッションを、新しい順に流す。 */
     fun observeSessions(): Flow<List<SessionSummary>>
 
+    /** どの日の会話にでも、利用者の発言か、最後まで、または途中まで届いた返事があるか。 */
+    suspend fun hasTalked(): Result<Boolean>
+
     /** 会話セッションを、議事録ごと消す。[today] の会話と、返事待ちの行がある会話は消さない。 */
     suspend fun deleteSession(id: Long, today: LocalDate): Result<DeletedSession>
 

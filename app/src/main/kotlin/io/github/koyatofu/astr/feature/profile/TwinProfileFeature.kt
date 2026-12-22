@@ -10,7 +10,12 @@ import io.github.koyatofu.astr.core.ai.LlmClient
 import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.settings.AstrSettings
+import io.github.koyatofu.astr.data.settings.PersonalityAnswers
+import io.github.koyatofu.astr.data.settings.Politeness
 import io.github.koyatofu.astr.data.settings.SettingsRepository
+import io.github.koyatofu.astr.data.settings.TwinColor
+import io.github.koyatofu.astr.data.settings.TwinProfile
+import io.github.koyatofu.astr.data.settings.TwinShape
 import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,10 +23,11 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 双子の設定の機能（UC2-7、UC2-8 のうち基本の会話で使う部分）。
+ * 双子の設定の機能（F-001〜F-014）。
  *
  * API キーを確かめてから保存する、消す、目安額とドル円レートを変える。
  * 状態には API キーの末尾 4 文字だけを持ち、API キーそのものは持たない。
@@ -30,7 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class TwinProfileFeature @Inject constructor(
     private val settings: SettingsRepository,
     private val llm: LlmClient,
-    clock: Clock
+    private val clock: Clock
 ) : Feature<TwinProfileState>(TwinProfileState(), clock, Policy) {
 
     /**
@@ -154,11 +160,120 @@ class TwinProfileFeature @Inject constructor(
         Receipt.Done(Unit)
     }
 
+    // region 双子のプロフィールと、はじめての設定
+
+    /** クラウドへの送信に同意する（F-008）。 */
+    suspend fun consent(call: Call): Receipt<Unit> = handle(call) {
+        if (read().setup.consentedAt != null) return@handle Receipt.Rejected(ALREADY_CONSENTED)
+        save { it.copy(setup = it.setup.copy(consentedAt = clock.now())) }
+    }
+
+    /** 双子の名前と象徴を決める（F-009）。空の名前は「なし」にする。 */
+    suspend fun setTwin(
+        call: Call,
+        name: String,
+        color: TwinColor,
+        shape: TwinShape
+    ): Receipt<Unit> = handle(call) {
+        val trimmed = name.trim()
+        if (trimmed.length > MAX_NAME) return@handle Receipt.Rejected("名前が長すぎる。$MAX_NAME 字まで")
+        if (trimmed.any { it == '\n' || it == '\r' }) {
+            return@handle Receipt.Rejected("名前に改行がある")
+        }
+        saveTwin { it.copy(name = trimmed.ifEmpty { null }, color = color, shape = shape) }
+    }
+
+    /** 話し方を変える（F-010）。渡された項目だけを変え、空の文字なら「なし」にする。 */
+    suspend fun setSpeech(call: Call, change: SpeechChange): Receipt<Unit> = handle(call) {
+        if (change == SpeechChange()) return@handle Receipt.Rejected("変えるものがない")
+        val short = listOf(change.dialect, change.callMe)
+        if (short.any { it != null && it.trim().length > MAX_NAME }) {
+            return@handle Receipt.Rejected("長すぎる。$MAX_NAME 字まで")
+        }
+        if (change.replyNote.orEmpty().trim().length > MAX_NOTE) {
+            return@handle Receipt.Rejected("長すぎる。$MAX_NOTE 字まで")
+        }
+        saveTwin {
+            it.copy(
+                politeness = change.politeness ?: it.politeness,
+                dialect = change.dialect.orOld(it.dialect),
+                callMe = change.callMe.orOld(it.callMe),
+                replyNote = change.replyNote.orOld(it.replyNote)
+            )
+        }
+    }
+
+    // 渡されなければ前のまま。空なら「なし」
+    private fun String?.orOld(old: String?): String? =
+        if (this == null) old else trim().ifEmpty { null }
+
+    /** 性格の質問に答える（F-011）。前の答えから作った性格の土台は消す。 */
+    suspend fun answerPersonality(call: Call, answers: PersonalityAnswers): Receipt<Unit> =
+        handle(call) {
+            if (answers.isEmpty) return@handle Receipt.Rejected("答えがない")
+            if (answers.all.any { it != null && it !in 0 until CHOICES }) {
+                return@handle Receipt.Rejected("答えの値がおかしい")
+            }
+            if (read().twin.answers == answers) return@handle Receipt.Rejected(UNCHANGED)
+            saveTwin { it.copy(answers = answers, personality = null) }
+        }
+
+    /** 性格の土台を保存する（F-012）。[basedOn] は、AI が読んだ答え。 */
+    suspend fun savePersonality(
+        call: Call,
+        basedOn: PersonalityAnswers,
+        text: String
+    ): Receipt<Unit> = handle(call) {
+        val body = text.trim()
+        when {
+            read().twin.answers != basedOn -> Receipt.Rejected("答えが変わった")
+            body.isEmpty() -> Receipt.Rejected("文がない")
+            body.length > MAX_PERSONALITY -> Receipt.Rejected("長すぎる。$MAX_PERSONALITY 字まで")
+            else -> save { it.copy(twin = it.twin.copy(personality = body)) }
+        }
+    }
+
+    /** はじめての設定を終える（F-013）。 */
+    suspend fun finishSetup(call: Call): Receipt<Unit> = handle(call) {
+        val setup = read().setup
+        when {
+            setup.consentedAt == null -> Receipt.Rejected("先に同意が要る")
+            setup.doneAt != null -> Receipt.Rejected(SETUP_DONE)
+            else -> save { it.copy(setup = it.setup.copy(doneAt = clock.now())) }
+        }
+    }
+
+    /** 最初のあいさつを済ませる（F-014）。 */
+    suspend fun finishIntroduction(call: Call): Receipt<Unit> = handle(call) {
+        val setup = read().setup
+        when {
+            setup.doneAt == null -> Receipt.Rejected("先に設定を終える")
+            setup.introducedAt != null -> Receipt.Rejected("もう済ませている")
+            else -> save { it.copy(setup = it.setup.copy(introducedAt = clock.now())) }
+        }
+    }
+
+    private suspend fun read(): AstrSettings = withTimeout(IO_LIMIT) { settings.settings.first() }
+
+    private suspend fun save(change: (AstrSettings) -> AstrSettings): Receipt<Unit> {
+        withTimeout(IO_LIMIT) { settings.update(change) }.getOrThrow()
+        return Receipt.Done(Unit)
+    }
+
+    private suspend fun saveTwin(change: (TwinProfile) -> TwinProfile): Receipt<Unit> {
+        val old = read().twin
+        if (change(old) == old) return Receipt.Rejected(UNCHANGED)
+        return save { it.copy(twin = change(it.twin)) }
+    }
+
+    // endregion
+
     /**
      * 既定の決まりから「同じ内容が続いたら断る」を外したもの。
      *
      * 設定は同じ値を何度書いても結果が変わらない。また、つながらずに確かめられなかった API キーを、
-     * すぐにもう一度試せるようにしたい。AI はこの機能を呼ばないので、ほかの決まりも要らない。
+     * すぐにもう一度試せるようにしたい。
+     * AI が変える話し方も、言えばすぐ戻せるので、利用者が変えた直後でも確かめない。
      * API キーの確認がネットを待つので、時間の上限は既定より長くする。確認の後に保存する分の余裕も入れる。
      */
     private object Policy : ConflictPolicy(timeout = 15.seconds) {
@@ -172,12 +287,37 @@ class TwinProfileFeature @Inject constructor(
         const val MAX_BUDGET_YEN = 1_000_000
         const val MAX_USD_JPY_RATE = 10_000
 
+        const val UNCHANGED = "変わっていない"
+        const val ALREADY_CONSENTED = "もう同意している"
+        const val SETUP_DONE = "もう終えている"
+
+        /** 名前、方言、自分の呼ばれ方の長さ。 */
+        const val MAX_NAME = 20
+
+        /** 返し方の好みの長さ。 */
+        const val MAX_NOTE = 100
+        const val MAX_PERSONALITY = 300
+
+        /** 性格の質問 1 つの選択肢の数。 */
+        const val CHOICES = 3
+
+        /** 設定の読み書き 1 回の締め切り。 */
+        private val IO_LIMIT = 2.seconds
+
         /** 画面に出す末尾の文字数。 */
         private const val TAIL_LENGTH = 4
 
         private fun tailOf(apiKey: String): String = apiKey.takeLast(TAIL_LENGTH)
     }
 }
+
+/** 話し方のうち、変えるもの。null の項目は変えず、空の文字の項目は「なし」にする。 */
+data class SpeechChange(
+    val politeness: Politeness? = null,
+    val dialect: String? = null,
+    val callMe: String? = null,
+    val replyNote: String? = null
+)
 
 /** 設定の画面に出す状態。値の初期値は [AstrSettings] と同じ。 */
 data class TwinProfileState(

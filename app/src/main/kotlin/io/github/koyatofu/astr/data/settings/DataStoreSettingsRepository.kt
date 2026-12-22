@@ -15,6 +15,7 @@ import java.util.Base64
 import javax.inject.Inject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -101,9 +102,38 @@ internal class DataStoreSettingsRepository @Inject constructor(
             monthlyBudgetYen = this[Keys.MONTHLY_BUDGET_YEN] ?: d.monthlyBudgetYen,
             usdJpyRate = this[Keys.USD_JPY_RATE] ?: d.usdJpyRate,
             budgetNotice80YearMonth = this[Keys.NOTICE_80_YEAR_MONTH]?.let(YearMonth::parse),
-            budgetNotice100YearMonth = this[Keys.NOTICE_100_YEAR_MONTH]?.let(YearMonth::parse)
+            budgetNotice100YearMonth = this[Keys.NOTICE_100_YEAR_MONTH]?.let(YearMonth::parse),
+            twin = toTwin(),
+            setup = SetupProgress(
+                consentedAt = instant(Keys.CONSENTED_AT),
+                doneAt = instant(Keys.SETUP_DONE_AT),
+                introducedAt = instant(Keys.INTRODUCED_AT)
+            )
         )
     }
+
+    private fun Preferences.toTwin(): TwinProfile {
+        val d = TwinProfile()
+        return TwinProfile(
+            name = this[Keys.TWIN_NAME],
+            color = TwinColor.entries.find { it.name == this[Keys.TWIN_COLOR] } ?: d.color,
+            shape = TwinShape.entries.find { it.name == this[Keys.TWIN_SHAPE] } ?: d.shape,
+            politeness =
+                Politeness.entries.find { it.name == this[Keys.POLITENESS] } ?: d.politeness,
+            dialect = this[Keys.DIALECT],
+            callMe = this[Keys.CALL_ME],
+            replyNote = this[Keys.REPLY_NOTE],
+            answers = PersonalityAnswers(
+                worry = this[Keys.ANSWER_WORRY],
+                tempo = this[Keys.ANSWER_TEMPO],
+                disagreement = this[Keys.ANSWER_DISAGREEMENT]
+            ),
+            personality = this[Keys.PERSONALITY]
+        )
+    }
+
+    private fun Preferences.instant(key: Preferences.Key<Long>): Instant? =
+        this[key]?.let(Instant::fromEpochMilliseconds)
 
     private fun Preferences.seconds(key: Preferences.Key<Long>): Duration? = this[key]?.seconds
 
@@ -126,9 +156,27 @@ internal class DataStoreSettingsRepository @Inject constructor(
         this[Keys.USD_JPY_RATE] = s.usdJpyRate
         setOrRemove(Keys.NOTICE_80_YEAR_MONTH, s.budgetNotice80YearMonth?.toString())
         setOrRemove(Keys.NOTICE_100_YEAR_MONTH, s.budgetNotice100YearMonth?.toString())
+        write(s.twin)
+        setOrRemove(Keys.CONSENTED_AT, s.setup.consentedAt?.toEpochMilliseconds())
+        setOrRemove(Keys.SETUP_DONE_AT, s.setup.doneAt?.toEpochMilliseconds())
+        setOrRemove(Keys.INTRODUCED_AT, s.setup.introducedAt?.toEpochMilliseconds())
     }
 
-    private fun MutablePreferences.setOrRemove(key: Preferences.Key<String>, value: String?) {
+    private fun MutablePreferences.write(twin: TwinProfile) {
+        setOrRemove(Keys.TWIN_NAME, twin.name)
+        this[Keys.TWIN_COLOR] = twin.color.name
+        this[Keys.TWIN_SHAPE] = twin.shape.name
+        this[Keys.POLITENESS] = twin.politeness.name
+        setOrRemove(Keys.DIALECT, twin.dialect)
+        setOrRemove(Keys.CALL_ME, twin.callMe)
+        setOrRemove(Keys.REPLY_NOTE, twin.replyNote)
+        setOrRemove(Keys.ANSWER_WORRY, twin.answers.worry)
+        setOrRemove(Keys.ANSWER_TEMPO, twin.answers.tempo)
+        setOrRemove(Keys.ANSWER_DISAGREEMENT, twin.answers.disagreement)
+        setOrRemove(Keys.PERSONALITY, twin.personality)
+    }
+
+    private fun <T> MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T?) {
         if (value == null) remove(key) else this[key] = value
     }
 
@@ -154,5 +202,19 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val USD_JPY_RATE = intPreferencesKey("usd_jpy_rate")
         val NOTICE_80_YEAR_MONTH = stringPreferencesKey("budget_notice_80_year_month")
         val NOTICE_100_YEAR_MONTH = stringPreferencesKey("budget_notice_100_year_month")
+        val TWIN_NAME = stringPreferencesKey("twin_name")
+        val TWIN_COLOR = stringPreferencesKey("twin_color")
+        val TWIN_SHAPE = stringPreferencesKey("twin_shape")
+        val POLITENESS = stringPreferencesKey("politeness")
+        val DIALECT = stringPreferencesKey("dialect")
+        val CALL_ME = stringPreferencesKey("call_me")
+        val REPLY_NOTE = stringPreferencesKey("reply_note")
+        val ANSWER_WORRY = intPreferencesKey("answer_worry")
+        val ANSWER_TEMPO = intPreferencesKey("answer_tempo")
+        val ANSWER_DISAGREEMENT = intPreferencesKey("answer_disagreement")
+        val PERSONALITY = stringPreferencesKey("personality")
+        val CONSENTED_AT = longPreferencesKey("consented_at")
+        val SETUP_DONE_AT = longPreferencesKey("setup_done_at")
+        val INTRODUCED_AT = longPreferencesKey("introduced_at")
     }
 }

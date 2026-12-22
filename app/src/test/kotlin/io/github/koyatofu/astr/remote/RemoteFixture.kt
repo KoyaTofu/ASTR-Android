@@ -35,12 +35,13 @@ class RemoteFixture(
     val log = CallLog(capacity = 50)
     val user = UserRemote(profile, quiet, alarms, memory, log, clock)
     val events = EventRemote(profile, quiet, alarms, log, clock)
-    private val ai = AiRemote(quiet, alarms, memory, log, clock)
+    val ai = AiRemote(quiet, alarms, memory, profile, log, clock)
     val toolbox = AiToolbox(
         ai,
         quiet,
         alarms,
         MemoryTools(ai, memories) { QuietFixture.ZONE },
+        SpeechTool(ai),
         clock
     ) { QuietFixture.ZONE }
     val usage = FakeUsageRepository()

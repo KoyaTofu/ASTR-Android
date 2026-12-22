@@ -69,6 +69,8 @@ internal class OfflineFirstConversationRepository @Inject constructor(
 
     override fun observeSessions(): Flow<List<SessionSummary>> = dao.observeSessions()
 
+    override suspend fun hasTalked(): Result<Boolean> = dataCatching { dao.hasTalked() }
+
     override suspend fun deleteSession(id: Long, today: LocalDate): Result<DeletedSession> =
         dataCatching { dao.deleteSession(id, today) }
 

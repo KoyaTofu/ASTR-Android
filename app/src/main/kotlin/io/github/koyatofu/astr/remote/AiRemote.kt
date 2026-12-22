@@ -5,8 +5,11 @@ import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.arch.remote.Remote
 import io.github.koyatofu.astr.data.memory.MemoryCategory
+import io.github.koyatofu.astr.data.settings.PersonalityAnswers
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.memory.MemoryFeature
+import io.github.koyatofu.astr.feature.profile.SpeechChange
+import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,15 +17,28 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
 
-/** AI が押すリモコン。[AiToolbox] だけが使う。聞かないモードの解除のように、AI に渡さないボタンは置かない。 */
+/** AI が押すリモコン。道具（[AiToolbox]）と進行役が使う。聞かないモードの解除のように、AI に渡さないボタンは置かない。 */
 @Singleton
 class AiRemote @Inject constructor(
     private val quiet: QuietModeFeature,
     private val alarms: AlarmFeature,
     private val memory: MemoryFeature,
+    private val profile: TwinProfileFeature,
     log: CallLog,
     clock: Clock
 ) : Remote(Caller.Ai, log, clock) {
+    /** 文は利用者のことなので、呼び出しの記録には残さない。 */
+    suspend fun setSpeech(change: SpeechChange): Receipt<Unit> =
+        press("profile.set_speech", change.politeness) { profile.setSpeech(it, change) }
+
+    /** 進行役だけが押す。道具にはしない。[basedOn] は、AI が読んだ答え。 */
+    suspend fun savePersonality(basedOn: PersonalityAnswers, text: String): Receipt<Unit> =
+        press("profile.save_personality") { profile.savePersonality(it, basedOn, text) }
+
+    /** 進行役だけが押す。道具にはしない。 */
+    suspend fun finishIntroduction(): Receipt<Unit> =
+        press("profile.finish_introduction") { profile.finishIntroduction(it) }
+
     /** [until] が null なら、解除するまで。 */
     suspend fun startQuietMode(until: Instant?): Receipt<Unit> =
         press("quiet.start", until) { quiet.start(it, until) }

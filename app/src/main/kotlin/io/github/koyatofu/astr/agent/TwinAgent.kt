@@ -16,10 +16,12 @@ import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
+import io.github.koyatofu.astr.data.settings.PersonalityAnswers
 import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.frontdesk.TwinFrontDesk
 import io.github.koyatofu.astr.frontdesk.WaitingReply
+import io.github.koyatofu.astr.remote.AiRemote
 import io.github.koyatofu.astr.remote.AiToolbox
 import io.github.koyatofu.astr.remote.Answered
 import javax.inject.Inject
@@ -31,6 +33,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -43,7 +49,7 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * 進行役。窓口係の状態を見て新しい発言に気づき、AI に考えさせ、返事を窓口係に渡す。
  *
- * AI を待つのは、この役だけ。返事と要約は別々に待ち、どれか 1 つで全体を止めない。
+ * AI を待つのは、この役だけ。返事、要約、性格の土台は別々に待ち、どれか 1 つで全体を止めない。
  */
 @Singleton
 class TwinAgent @Inject constructor(
@@ -54,6 +60,7 @@ class TwinAgent @Inject constructor(
     private val settings: SettingsRepository,
     private val usage: UsageMeter,
     private val toolbox: AiToolbox,
+    private val remote: AiRemote,
     @param:ApplicationScope private val scope: CoroutineScope
 ) {
     private var folding: Job? = null
@@ -71,30 +78,55 @@ class TwinAgent @Inject constructor(
                     if (waiting == null) desk.state.value.sessionId?.let(::foldLater)
                 }
         }
+        scope.launch { watchPersonality() }
     }
 
     // region 返事
 
     private suspend fun answer(reply: WaitingReply, inVoice: Boolean) {
+        var spoke = false
         val cause = try {
-            converse(reply, inVoice)
+            converse(reply, inVoice) { spoke = true }
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             FailureCause.BROKEN_RESPONSE
         } catch (_: Exception) {
             FailureCause.BROKEN_RESPONSE
         }
-        if (cause == null) desk.finishReply(reply.id) else desk.failReply(reply.id, cause)
+        // 返事を閉じると、この処理は止められる。最初のあいさつを済ませるところまでは続ける
+        withContext(NonCancellable) {
+            if (cause != null) {
+                desk.failReply(reply.id, cause)
+            } else if (desk.finishReply(reply.id) is Receipt.Done && spoke) {
+                finishIntroduction()
+            }
+        }
+    }
+
+    // 済ませられなければ、次の返事の後に押し直す
+    private suspend fun finishIntroduction() {
+        try {
+            val config = withTimeoutOrNull(READ_LIMIT) { settings.settings.first() } ?: return
+            if (config.setup.awaitsIntroduction) remote.finishIntroduction()
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+        }
     }
 
     /** 道具を使い終えるまで AI に聞く。失敗したら、その原因を返す。 */
-    private suspend fun converse(reply: WaitingReply, inVoice: Boolean): FailureCause? {
+    private suspend fun converse(
+        reply: WaitingReply,
+        inVoice: Boolean,
+        onSpoke: () -> Unit
+    ): FailureCause? {
+        val config = settings.settings.first()
+        if (config.setup.consentedAt == null) return FailureCause.API_KEY_REJECTED
         val key = apiKey() ?: return FailureCause.API_KEY_REJECTED
         val session = conversations.observeSession(reply.sessionId).first()
             ?: return FailureCause.BROKEN_RESPONSE
         val history = conversations.observeMessages(reply.sessionId).first()
         var request = prompts.conversationRequest(
-            settings.settings.first(),
+            config,
             session,
             history,
             inVoice,
@@ -106,7 +138,10 @@ class TwinAgent @Inject constructor(
         var spoke = false
         repeat(MAX_ROUNDS) {
             val round = ask(key, request, UsagePurpose.CONVERSATION) { sentence ->
-                if (sentence.isNotBlank()) spoke = true
+                if (sentence.isNotBlank()) {
+                    spoke = true
+                    onSpoke()
+                }
                 desk.addSentence(reply.id, sentence)
             }
             round.failure?.let { return it.cause }
@@ -215,6 +250,7 @@ class TwinAgent @Inject constructor(
 
     private suspend fun fold(sessionId: Long) {
         val config = settings.settings.first()
+        if (config.setup.consentedAt == null) return
         val session = conversations.observeSession(sessionId).first() ?: return
         val history = conversations.observeMessages(sessionId).first()
         val plan = prompts.foldPlan(config, session, history) ?: return
@@ -227,11 +263,53 @@ class TwinAgent @Inject constructor(
 
     // endregion
 
+    // region 性格の土台
+
+    /** 性格の質問の答えがあり、土台がまだなければ作る。きっかけは、[Wish] が変わったときだけ。 */
+    private suspend fun watchPersonality() {
+        combine(settings.settings, settings.hasApiKey) { config, hasKey ->
+            Wish(
+                answers = config.twin.answers,
+                ready = config.twin.personality == null &&
+                    hasKey &&
+                    config.setup.consentedAt != null
+            )
+        }
+            .distinctUntilChanged()
+            // 読めなくなったら、次にアプリが動き出すまで見ない
+            .catch { }
+            .collectLatest { if (it.ready && !it.answers.isEmpty) think(it.answers) }
+    }
+
+    /** 性格の土台を作るかを決める組。[ready] は、土台がまだなく、API キーと同意があること。 */
+    private data class Wish(val answers: PersonalityAnswers, val ready: Boolean)
+
+    private suspend fun think(answers: PersonalityAnswers) {
+        try {
+            withTimeoutOrNull(PERSONALITY_LIMIT) {
+                val key = apiKey() ?: return@withTimeoutOrNull
+                val model = settings.settings.first().model
+                val request = prompts.personalityRequest(model, answers)
+                val round = ask(key, request, UsagePurpose.PERSONALITY) {}
+                if (round.failure != null || round.text.isBlank()) return@withTimeoutOrNull
+                // 届いた文は、頼みが止められても保存する。古い答えの文なら、機能が断る
+                withContext(NonCancellable) { remote.savePersonality(answers, round.text) }
+            }
+        } catch (_: Exception) {
+            // 作れなくても、答えの文をそのまま使って話せる
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    // endregion
+
     private suspend fun apiKey(): ApiKey? = settings.readApiKey().getOrNull()?.let(::ApiKey)
 
     private companion object {
         /** 1 つの返事で AI に聞く回数の上限。道具の呼び出しが終わらなくなるのを防ぐ。 */
         const val MAX_ROUNDS = 5
+        val READ_LIMIT = 2.seconds
         val SUMMARY_LIMIT = 60.seconds
+        val PERSONALITY_LIMIT = 60.seconds
     }
 }

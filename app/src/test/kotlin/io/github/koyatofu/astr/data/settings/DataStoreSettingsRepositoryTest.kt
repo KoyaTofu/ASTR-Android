@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.io.File
 import java.time.YearMonth
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -77,6 +78,41 @@ class DataStoreSettingsRepositoryTest {
         val reader = PreferenceDataStoreFactory.create(scope = backgroundScope) { file }
 
         assertEquals(changed, DataStoreSettingsRepository(reader, cipher).settings.first())
+    }
+
+    /**
+     * 番号：TEST-TWIN-06
+     * 確かめること：双子の設定とはじめての設定の進み具合が、保存して読み直しても同じ値になること。
+     * 成功の条件：保存していなければ初期値。保存した値が全部そのまま返り、初期値に戻すと消える。
+     */
+    @Test
+    fun update_twinAndSetup_roundTrip() = runTest {
+        val (repository, _) = repository()
+        assertEquals(TwinProfile(), repository.settings.first().twin)
+        assertEquals(SetupProgress(), repository.settings.first().setup)
+        val changed = AstrSettings(
+            twin = TwinProfile(
+                name = "ルナ",
+                color = TwinColor.PURPLE,
+                shape = TwinShape.DIAMOND,
+                politeness = Politeness.POLITE,
+                dialect = "関西弁",
+                callMe = "あなた",
+                replyNote = "短く",
+                answers = PersonalityAnswers(0, 1, 2),
+                personality = "率直な相棒"
+            ),
+            setup = SetupProgress(
+                Instant.fromEpochMilliseconds(1_001),
+                Instant.fromEpochMilliseconds(1_002),
+                Instant.fromEpochMilliseconds(1_003)
+            )
+        )
+        repository.update { changed }.getOrThrow()
+        assertEquals(changed, repository.settings.first())
+
+        repository.update { AstrSettings() }.getOrThrow()
+        assertEquals(AstrSettings(), repository.settings.first())
     }
 
     /**

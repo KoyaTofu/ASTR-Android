@@ -30,6 +30,7 @@ OUTSIDE = {
     "Android の音声認識": r"import android\.speech\.SpeechRecognizer\b",
     "Android の読み上げ": r"import android\.speech\.tts\.TextToSpeech\b",
     "Android の設定の画面": r"import android\.provider\.Settings\b",
+    "クリップボード": r"import android\.content\.ClipboardManager\b",
     "ブラウザ": r"import androidx\.compose\.ui\.platform\.LocalUriHandler\b",
     "マイク": r"import android\.media\.AudioRecord\b",
     "スピーカーとバイブ": r"import android\.media\.MediaPlayer\b|import android\.os\.Vibrator\b",

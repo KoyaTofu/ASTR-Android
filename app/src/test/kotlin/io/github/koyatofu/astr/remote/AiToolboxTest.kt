@@ -2,6 +2,8 @@ package io.github.koyatofu.astr.remote
 
 import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.mode.AstrMode
+import io.github.koyatofu.astr.data.settings.Politeness
+import io.github.koyatofu.astr.data.settings.TwinProfile
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.DAY
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.at
 import kotlin.time.Duration.Companion.seconds
@@ -130,6 +132,47 @@ class AiToolboxTest {
         }
         x.memories.failReads = true
         assertTrue("読めない" in checkNotNull(x.toolbox.knowledge()))
+    }
+
+    // endregion
+
+    // region 話し方
+
+    /**
+     * 番号：TEST-TWIN-07
+     * 確かめること：話し方の道具の値がボタンに渡り、名前と性格を変える道具がないこと。
+     * 成功の条件：渡した項目だけが変わる。決まった値でない口調は通らない。記憶の分類に STYLE を選べない。
+     */
+    @Test
+    fun changeSpeech_changesOnlySpeech() = runTest {
+        val x = RemoteFixture()
+        val input = """{"politeness": "CASUAL", "dialect": "関西弁", "call_me": null}"""
+        assertTrue("この返事から" in x.use("change_speech", input))
+        assertEquals(
+            TwinProfile(politeness = Politeness.CASUAL, dialect = "関西弁"),
+            x.settings.settings.value.twin
+        )
+        x.use("change_speech", """{"call_me": "あなた", "reply_note": "短く", "dialect": ""}""")
+        assertEquals(
+            TwinProfile(politeness = Politeness.CASUAL, callMe = "あなた", replyNote = "短く"),
+            x.settings.settings.value.twin
+        )
+        listOf("""{"politeness": "casual"}""", """{"dialect": ["関西弁"]}""").forEach {
+            assertTrue(x.use("change_speech", it).startsWith("値がおかしい"))
+        }
+        assertTrue("変えるものがない" in x.use("change_speech", "{}"))
+
+        val style = """{"category": "STYLE", "text": "短い返事が好き"}"""
+        assertTrue(x.use("remember", style).startsWith("値がおかしい"))
+        assertTrue(x.memories.texts.isEmpty())
+        val names = x.toolbox.tools.map { it.name }
+        assertFalse(names.toString(), names.any { "personality" in it || "twin" in it })
+        assertFalse(x.toolbox.tools.any { "\"STYLE\"" in it.inputSchema.toString() })
+        val speech = x.toolbox.tools.single { it.name == "change_speech" }
+        assertEquals(
+            setOf("politeness", "dialect", "call_me", "reply_note"),
+            speech.inputSchema.getValue("properties").jsonObject.keys
+        )
     }
 
     // endregion

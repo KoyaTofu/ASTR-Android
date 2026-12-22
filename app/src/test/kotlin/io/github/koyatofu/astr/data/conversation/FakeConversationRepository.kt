@@ -104,6 +104,12 @@ class FakeConversationRepository : ConversationRepository {
             }
         }
 
+    override suspend fun hasTalked(): Result<Boolean> = write {
+        messages.value.any {
+            it.speaker == Speaker.USER || it.status in setOf(MessageStatus.OK, MessageStatus.CUT)
+        }
+    }
+
     override suspend fun deleteSession(id: Long, today: LocalDate): Result<DeletedSession> = write {
         val session = sessions.value.find { it.id == id }
         when {

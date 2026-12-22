@@ -24,7 +24,9 @@ data class AstrSettings(
     val monthlyBudgetYen: Int = 500,
     val usdJpyRate: Int = 150,
     val budgetNotice80YearMonth: YearMonth? = null,
-    val budgetNotice100YearMonth: YearMonth? = null
+    val budgetNotice100YearMonth: YearMonth? = null,
+    val twin: TwinProfile = TwinProfile(),
+    val setup: SetupProgress = SetupProgress()
 )
 
 /** 100 万トークンあたりの単価。100 万分の 1 ドル単位（0.10 ドルなら 100,000）。 */

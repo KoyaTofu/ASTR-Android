@@ -55,6 +55,7 @@ class ConversationViewModelTest {
             remotes.memory,
             f.gate,
             f.conversations,
+            f.settings,
             f.desk,
             f.clock,
             { f.zone },

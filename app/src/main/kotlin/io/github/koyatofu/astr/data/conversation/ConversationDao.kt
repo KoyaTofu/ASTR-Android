@@ -91,6 +91,12 @@ internal abstract class ConversationDao {
     )
     abstract fun observeSessions(): Flow<List<SessionSummary>>
 
+    /** `'USER'` は [Speaker]、`'OK'` と `'CUT'` は [MessageStatus] の名前。 */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM messages WHERE speaker = 'USER' OR status IN ('OK', 'CUT'))"
+    )
+    abstract suspend fun hasTalked(): Boolean
+
     @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE session_id = :id AND status = 'PENDING')")
     abstract suspend fun hasPending(id: Long): Boolean
 
