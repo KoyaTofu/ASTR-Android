@@ -1,23 +1,18 @@
 package io.github.koyatofu.astr.entry
 
-import io.github.koyatofu.astr.arch.FakeClock
-import io.github.koyatofu.astr.arch.remote.CallLog
 import io.github.koyatofu.astr.arch.remote.Receipt
-import io.github.koyatofu.astr.core.ai.FakeLlmClient
-import io.github.koyatofu.astr.core.usage.UsageMeter
-import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
-import io.github.koyatofu.astr.data.usage.FakeUsageRepository
+import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.data.usage.UsageRecord
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
-import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
-import io.github.koyatofu.astr.remote.EventRemote
-import io.github.koyatofu.astr.remote.UserRemote
+import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.at
+import io.github.koyatofu.astr.feature.quietmode.QuietState
+import io.github.koyatofu.astr.remote.RemoteFixture
 import java.time.YearMonth
-import java.time.ZoneId
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -29,14 +24,13 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventWatcherTest {
-    private val clock = FakeClock()
-    private val settings = FakeSettingsRepository()
-    private val usage = FakeUsageRepository()
-    private val log = CallLog(capacity = 50)
-    private val feature = TwinProfileFeature(settings, FakeLlmClient(), clock)
-    private val meter = UsageMeter(usage, settings, clock, ZoneId.of("Asia/Tokyo"))
-    private val events = EventRemote(feature, log, clock)
-    private val user = UserRemote(feature, log, clock)
+    private val x = RemoteFixture()
+    private val clock = x.clock
+    private val settings = x.settings
+    private val usage = x.usage
+    private val feature = x.profile
+    private val events = x.events
+    private val user = x.user
 
     /** 150 円/ドル、目安額 500 円の初期値で、[yen] 円分の使用量。 */
     private suspend fun spend(yen: Long) {
@@ -60,7 +54,7 @@ class EventWatcherTest {
      */
     @Test
     fun usage_reachesLevels_showsNotices() = runTest {
-        EventWatcher(events, backgroundScope, meter, settings).start()
+        x.watcher(backgroundScope).start()
         spend(399)
         runCurrent()
         assertNull(feature.state.budgetNotice)
@@ -85,7 +79,7 @@ class EventWatcherTest {
      */
     @Test
     fun newMonth_showsAgain() = runTest {
-        EventWatcher(events, backgroundScope, meter, settings).start()
+        x.watcher(backgroundScope).start()
         spend(450)
         runCurrent()
         user.dismissBudgetNotice()
@@ -128,6 +122,64 @@ class EventWatcherTest {
 
         assertTrue(events.showBudgetNotice(YearMonth.of(2027, 1), 80) is Receipt.Failed)
         assertNull(feature.state.budgetNotice)
+    }
+
+    // endregion
+
+    // region 聞かないモードを合わせる
+
+    /**
+     * 番号：TEST-QUIET-13
+     * 確かめること：動き出したとき、時間割が変わったとき、時刻が来たとき、画面が前に出たときに合わせること。
+     * 成功の条件：それぞれで F-017 が押され、何もない間は押されない。
+     */
+    @Test
+    fun quietMode_isSyncedOnEachCause() = runTest {
+        val watcher = x.watcher(backgroundScope)
+        watcher.start()
+        runCurrent()
+        assertEquals(AstrMode.NORMAL, x.quiet.state.mode)
+        val atStart = x.pressed("quiet.sync")
+
+        advanceTimeBy(5.minutes)
+        assertEquals(atStart, x.pressed("quiet.sync"))
+        watcher.onScreen()
+        runCurrent()
+        assertEquals(atStart + 1, x.pressed("quiet.sync"))
+
+        x.quietParts.addQuietTime("12:00", "13:00")
+        runCurrent()
+        assertEquals(atStart + 2, x.pressed("quiet.sync"))
+        clock.now = at("12:00")
+        advanceTimeBy(31.seconds)
+        assertEquals(at("13:00"), x.quiet.state.quietEnd)
+        clock.now = at("13:00")
+        advanceTimeBy(31.seconds)
+        assertEquals(QuietState(AstrMode.QUIET), x.quiet.state)
+    }
+
+    /**
+     * 番号：TEST-QUIET-13
+     * 確かめること：失敗したら押し直すこと。断られた解除は押し直さないこと。
+     * 成功の条件：読めるようになると 30 秒ほどで通常になり、解除は 1 回しか押されない。
+     */
+    @Test
+    fun quietMode_failedSyncIsRetried() = runTest {
+        x.quietParts.saved.failReads = true
+        x.watcher(backgroundScope).start()
+        runCurrent()
+        assertEquals(AstrMode.UNKNOWN, x.quiet.state.mode)
+        x.quietParts.saved.failReads = false
+        advanceTimeBy(31.seconds)
+        assertEquals(AstrMode.NORMAL, x.quiet.state.mode)
+
+        x.quietParts.addQuietTime("09:00", "10:00")
+        runCurrent()
+        x.events.releaseQuietMode()
+        clock.now = at("10:00")
+        advanceTimeBy(2.minutes)
+        assertEquals(QuietState(AstrMode.QUIET), x.quiet.state)
+        assertEquals(1, x.pressed("quiet.release"))
     }
 
     // endregion

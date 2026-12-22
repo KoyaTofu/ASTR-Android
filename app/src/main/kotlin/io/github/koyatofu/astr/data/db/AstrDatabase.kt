@@ -1,5 +1,6 @@
 package io.github.koyatofu.astr.data.db
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
@@ -7,6 +8,11 @@ import androidx.room.TypeConverters
 import io.github.koyatofu.astr.data.conversation.ChatSessionEntity
 import io.github.koyatofu.astr.data.conversation.ConversationDao
 import io.github.koyatofu.astr.data.conversation.MessageEntity
+import io.github.koyatofu.astr.data.quiet.QuietStatusDao
+import io.github.koyatofu.astr.data.quiet.QuietStatusEntity
+import io.github.koyatofu.astr.data.timetable.TimetableDao
+import io.github.koyatofu.astr.data.timetable.TimetableEntryEntity
+import io.github.koyatofu.astr.data.timetable.TimetableExceptionEntity
 import io.github.koyatofu.astr.data.usage.UsageDao
 import io.github.koyatofu.astr.data.usage.UsageEntity
 import java.time.LocalDate
@@ -14,15 +20,27 @@ import kotlin.time.Instant
 
 /** ASTR の表をまとめたデータベース。表の形は app/schemas/ に書き出す。 */
 @Database(
-    entities = [ChatSessionEntity::class, MessageEntity::class, UsageEntity::class],
-    version = 1,
-    exportSchema = true
+    entities = [
+        ChatSessionEntity::class,
+        MessageEntity::class,
+        UsageEntity::class,
+        QuietStatusEntity::class,
+        TimetableEntryEntity::class,
+        TimetableExceptionEntity::class
+    ],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)]
 )
 @TypeConverters(AstrConverters::class)
 internal abstract class AstrDatabase : RoomDatabase() {
     abstract fun conversationDao(): ConversationDao
 
     abstract fun usageDao(): UsageDao
+
+    abstract fun quietStatusDao(): QuietStatusDao
+
+    abstract fun timetableDao(): TimetableDao
 
     companion object {
         const val NAME = "astr.db"

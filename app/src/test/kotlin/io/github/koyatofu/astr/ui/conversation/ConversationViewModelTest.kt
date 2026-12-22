@@ -1,17 +1,14 @@
 package io.github.koyatofu.astr.ui.conversation
 
-import io.github.koyatofu.astr.arch.remote.CallLog
-import io.github.koyatofu.astr.core.ai.FakeLlmClient
 import io.github.koyatofu.astr.core.voice.Heard
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
-import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.frontdesk.Activity
 import io.github.koyatofu.astr.frontdesk.DeskFixture
 import io.github.koyatofu.astr.frontdesk.Notice
-import io.github.koyatofu.astr.remote.EventRemote
-import io.github.koyatofu.astr.remote.UserRemote
+import io.github.koyatofu.astr.remote.RemoteFixture
 import java.time.YearMonth
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -43,15 +41,17 @@ class ConversationViewModelTest {
 
     private class Fixture(scope: CoroutineScope) {
         val f = DeskFixture(scope)
-        val profile = TwinProfileFeature(f.settings, FakeLlmClient(), f.clock)
-        val log = CallLog(capacity = 10)
-        val events = EventRemote(profile, log, f.clock)
+        val remotes = RemoteFixture(f.clock, f.settings, mode = f.mode)
+        val events = remotes.events
         val vm = ConversationViewModel(
-            UserRemote(profile, log, f.clock),
-            profile,
+            remotes.user,
+            remotes.profile,
+            remotes.quiet,
             f.gate,
             f.conversations,
             f.desk,
+            f.clock,
+            { f.zone },
             scope
         )
         val ui get() = vm.uiState.value
@@ -182,6 +182,56 @@ class ConversationViewModelTest {
         x.f.ears.hear(Heard.Utterance("おはよう"))
         runCurrent()
         assertFalse(x.ui.microphoneInUse)
+    }
+
+    // endregion
+
+    // region 聞かないモード
+
+    /**
+     * 番号：TEST-QUIET-14
+     * 確かめること：聞かないモード中に「話す」を押すと、解除して話し始めること。
+     * 成功の条件：案内に終わる時刻が出て、「話す」で案内が消え、聞き取り中になる。
+     */
+    @Test
+    fun startVoice_releasesQuietMode() = screenTest { x ->
+        x.f.saveKey()
+        x.events.syncQuietMode()
+        x.vm.onStartQuiet(30.minutes)
+        runCurrent()
+        assertTrue(checkNotNull(x.ui.quiet).releasable)
+        assertNotNull(x.ui.quiet?.until)
+
+        x.vm.onStartVoice()
+        runCurrent()
+        assertNull(x.ui.quiet)
+        assertEquals(Activity.LISTENING, x.ui.desk.activity)
+
+        x.vm.onStartQuiet(null)
+        runCurrent()
+        assertEquals(Activity.IDLE, x.ui.desk.activity)
+        assertEquals(QuietBanner(null, releasable = true), x.ui.quiet)
+        x.vm.onReleaseQuiet()
+        runCurrent()
+        assertNull(x.ui.quiet)
+    }
+
+    /**
+     * 番号：TEST-QUIET-14
+     * 確かめること：時間割の聞かない時間の中では、「話す」を押しても解除しないこと。
+     * 成功の条件：マイクは開かず、窓口係の案内が出る。
+     */
+    @Test
+    fun startVoice_inQuietTime_showsNotice() = screenTest { x ->
+        x.f.saveKey()
+        x.remotes.quietParts.addQuietTime("00:00", "23:59")
+        x.events.syncQuietMode()
+        x.vm.onStartVoice()
+        runCurrent()
+        assertFalse(checkNotNull(x.ui.quiet).releasable)
+        assertEquals(Notice.QUIET, x.ui.desk.notice)
+        assertEquals(Activity.IDLE, x.ui.desk.activity)
+        assertEquals(0, x.remotes.pressed("quiet.release"))
     }
 
     // endregion

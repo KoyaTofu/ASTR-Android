@@ -18,10 +18,16 @@ import io.github.koyatofu.astr.data.conversation.ConversationDao
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
 import io.github.koyatofu.astr.data.conversation.OfflineFirstConversationRepository
 import io.github.koyatofu.astr.data.db.AstrDatabase
+import io.github.koyatofu.astr.data.quiet.QuietStatusDao
+import io.github.koyatofu.astr.data.quiet.QuietStatusRepository
+import io.github.koyatofu.astr.data.quiet.RoomQuietStatusRepository
 import io.github.koyatofu.astr.data.settings.DataStoreSettingsRepository
 import io.github.koyatofu.astr.data.settings.KeystoreSecretCipher
 import io.github.koyatofu.astr.data.settings.SecretCipher
 import io.github.koyatofu.astr.data.settings.SettingsRepository
+import io.github.koyatofu.astr.data.timetable.RoomTimetableRepository
+import io.github.koyatofu.astr.data.timetable.TimetableDao
+import io.github.koyatofu.astr.data.timetable.TimetableRepository
 import io.github.koyatofu.astr.data.usage.RoomUsageRepository
 import io.github.koyatofu.astr.data.usage.UsageDao
 import io.github.koyatofu.astr.data.usage.UsageRepository
@@ -37,6 +43,12 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun usageRepository(repository: RoomUsageRepository): UsageRepository
+
+    @Binds
+    abstract fun quietStatusRepository(repository: RoomQuietStatusRepository): QuietStatusRepository
+
+    @Binds
+    abstract fun timetableRepository(repository: RoomTimetableRepository): TimetableRepository
 
     @Binds
     @Singleton
@@ -56,6 +68,12 @@ internal abstract class DataModule {
 
         @Provides
         fun usageDao(database: AstrDatabase): UsageDao = database.usageDao()
+
+        @Provides
+        fun quietStatusDao(database: AstrDatabase): QuietStatusDao = database.quietStatusDao()
+
+        @Provides
+        fun timetableDao(database: AstrDatabase): TimetableDao = database.timetableDao()
 
         // DataStore は 1 つのファイルに 1 つだけ作る決まりがあるので、アプリ全体で 1 つにする
         @Provides

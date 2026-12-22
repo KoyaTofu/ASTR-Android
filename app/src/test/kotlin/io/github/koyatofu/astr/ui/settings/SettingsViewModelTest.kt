@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.koyatofu.astr.arch.FakeClock
-import io.github.koyatofu.astr.arch.remote.CallLog
 import io.github.koyatofu.astr.core.ai.ApiKeyCheck
 import io.github.koyatofu.astr.core.ai.FakeLlmClient
 import io.github.koyatofu.astr.core.ai.LlmFailure
@@ -17,8 +16,7 @@ import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.data.usage.UsageRecord
 import io.github.koyatofu.astr.feature.profile.ApiKeyStatus
-import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
-import io.github.koyatofu.astr.remote.UserRemote
+import io.github.koyatofu.astr.remote.RemoteFixture
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -45,9 +43,10 @@ class SettingsViewModelTest {
     private val settings = FakeSettingsRepository()
     private val usage = FakeUsageRepository()
     private val llm = FakeLlmClient()
-    private val feature = TwinProfileFeature(settings, llm, clock)
-    private val remote = UserRemote(feature, CallLog(capacity = 50), clock)
-    private val meter = UsageMeter(usage, settings, clock, ZoneId.of("Asia/Tokyo"))
+    private val remotes = RemoteFixture(clock, settings, llm)
+    private val feature = remotes.profile
+    private val remote = remotes.user
+    private val meter = UsageMeter(usage, settings, clock) { ZoneId.of("Asia/Tokyo") }
 
     @Before
     fun setUp() {

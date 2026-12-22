@@ -15,6 +15,9 @@
     <!-- 声の会話中であることを、通知で見せるため -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- スマホを起動し直した後に、聞かないモードと通知を合わせ直すため -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- 音声認識も読み上げも別のアプリが行うので、見つけられるようにする -->
     <queries>
         <intent>
@@ -54,6 +57,23 @@
             android:name=".entry.AstrVoiceService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <receiver
+            android:name=".entry.WakeReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".entry.QuietActionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".entry.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

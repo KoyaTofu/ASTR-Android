@@ -17,12 +17,12 @@ class DeskFixture(scope: CoroutineScope) {
     val conversations = FakeConversationRepository()
     val settings = FakeSettingsRepository()
     val network = FakeNetworkMonitor()
-    val mode = ModeController().apply { set(AstrMode.NORMAL) }
+    val clock = FakeClock()
+    val mode = ModeController(clock).apply { set(AstrMode.NORMAL) }
     var micGranted = true
     val gate = MicrophoneGate(mode) { micGranted }
     val ears = FakeSpeechToText(gate)
     val mouth = FakeSpeechOutput()
-    val clock = FakeClock()
     val zone: ZoneId = ZoneId.of("Asia/Tokyo")
     val desk = TwinFrontDesk(
         conversations,
@@ -32,7 +32,7 @@ class DeskFixture(scope: CoroutineScope) {
         ears,
         mouth,
         clock,
-        zone,
+        { zone },
         scope
     )
 

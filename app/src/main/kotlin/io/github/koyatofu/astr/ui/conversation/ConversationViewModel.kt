@@ -5,12 +5,20 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.koyatofu.astr.ApplicationScope
 import io.github.koyatofu.astr.arch.caller.AstrViewModel
 import io.github.koyatofu.astr.arch.remote.Receipt
+import io.github.koyatofu.astr.core.mode.AstrMode
+import io.github.koyatofu.astr.core.time.toClockText
 import io.github.koyatofu.astr.core.voice.MicrophoneGate
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
+import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
+import io.github.koyatofu.astr.feature.quietmode.QuietState
 import io.github.koyatofu.astr.frontdesk.TwinFrontDesk
 import io.github.koyatofu.astr.remote.UserRemote
+import java.time.ZoneId
 import javax.inject.Inject
+import javax.inject.Provider
+import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,9 +44,12 @@ import kotlinx.coroutines.launch
 class ConversationViewModel @Inject constructor(
     remote: UserRemote,
     profile: TwinProfileFeature,
+    private val quiet: QuietModeFeature,
     gate: MicrophoneGate,
     conversations: ConversationRepository,
     private val desk: TwinFrontDesk,
+    private val clock: Clock,
+    private val zone: Provider<ZoneId>,
     @param:ApplicationScope private val appScope: CoroutineScope
 ) : AstrViewModel<UserRemote>(remote) {
     private val _uiState = MutableStateFlow(ConversationUiState())
@@ -65,13 +76,29 @@ class ConversationViewModel @Inject constructor(
                 _uiState.update { it.copy(budgetNotice = change.state.budgetNotice) }
             }
             .launchIn(viewModelScope)
+        quiet.changes
+            .onEach { change -> _uiState.update { it.copy(quiet = change.state.toBanner()) } }
+            .launchIn(viewModelScope)
         press({ loadProfile() })
     }
 
     /** 画面が見えるようになるたびに呼ぶ。日が変わっていたら、今日の会話に切り替わる。 */
     fun onStart() = call { open() }
 
-    fun onStartVoice() = call { startVoice() }
+    /** 聞かないモード中なら、解除してから話し始める。時間割の聞かない時間の中では、解除しない。 */
+    fun onStartVoice() = call {
+        val now = quiet.state
+        // 終わったばかりで、見張りがまだ合わせ直していないこともある
+        val inQuietTime = now.quietEnd?.let { it > clock.now() } == true
+        if (now.mode != AstrMode.NORMAL && !inQuietTime) remote.releaseQuietMode()
+        startVoice()
+    }
+
+    /** [length] が null なら、解除するまで。 */
+    fun onStartQuiet(length: Duration?) =
+        press({ startQuietMode(length?.let { clock.now() + it }) })
+
+    fun onReleaseQuiet() = press({ releaseQuietMode() })
 
     fun onStopSpeaking() = call { stopSpeaking() }
 
@@ -101,6 +128,12 @@ class ConversationViewModel @Inject constructor(
 
     /** 画面が入力欄を片付けたら呼ぶ。 */
     fun onInputCleared() = _uiState.update { it.copy(sentText = null) }
+
+    private fun QuietState.toBanner(): QuietBanner? {
+        if (mode != AstrMode.QUIET) return null
+        val end = quietEnd ?: until
+        return QuietBanner(end?.toClockText(clock.now(), zone.get()), releasable = quietEnd == null)
+    }
 
     private fun call(button: suspend TwinFrontDesk.() -> Unit) {
         viewModelScope.launch { desk.button() }

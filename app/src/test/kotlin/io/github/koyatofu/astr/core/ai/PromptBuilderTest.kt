@@ -24,7 +24,7 @@ class PromptBuilderTest {
         const val AT = "[2027-01-15(金) 17:00] "
     }
 
-    private val builder = PromptBuilder(ZoneId.of("Asia/Tokyo"))
+    private val builder = PromptBuilder { ZoneId.of("Asia/Tokyo") }
     private val settings = AstrSettings()
     private val start = Instant.fromEpochSeconds(1_800_000_000)
 

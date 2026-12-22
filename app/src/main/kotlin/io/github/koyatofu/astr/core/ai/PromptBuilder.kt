@@ -9,6 +9,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
+import javax.inject.Provider
 import kotlin.time.toJavaInstant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -26,7 +27,7 @@ import kotlinx.serialization.json.put
  *
  * 声の会話中かどうかは毎回変わりうるので、印の後ろに置く。
  */
-class PromptBuilder @Inject constructor(private val zone: ZoneId) {
+class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
 
     /**
      * 会話の返事を頼む中身を作る。
@@ -97,7 +98,7 @@ class PromptBuilder @Inject constructor(private val zone: ZoneId) {
 
     private fun Message.sentText(): String = when (speaker) {
         Speaker.USER ->
-            "[${TIME.format(createdAt.toJavaInstant().atZone(zone))}] $text"
+            "[${TIME.format(createdAt.toJavaInstant().atZone(zone.get()))}] $text"
 
         Speaker.AI -> text
     }

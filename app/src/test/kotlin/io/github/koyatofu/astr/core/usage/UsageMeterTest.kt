@@ -21,7 +21,7 @@ class UsageMeterTest {
     private val clock = FakeClock(at(2026, 12, 20, 9))
     private val usage = FakeUsageRepository()
     private val settings = FakeSettingsRepository()
-    private val meter = UsageMeter(usage, settings, clock, zone)
+    private val meter = UsageMeter(usage, settings, clock) { zone }
 
     private fun at(year: Int, month: Int, day: Int, hour: Int): Instant =
         ZonedDateTime.of(year, month, day, hour, 0, 0, 0, zone).toInstant().toKotlinInstant()

@@ -2,7 +2,6 @@ package io.github.koyatofu.astr.feature.profile
 
 import io.github.koyatofu.astr.arch.FakeClock
 import io.github.koyatofu.astr.arch.feature.Feature
-import io.github.koyatofu.astr.arch.remote.CallLog
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.ApiKey
 import io.github.koyatofu.astr.core.ai.ApiKeyCheck
@@ -11,7 +10,7 @@ import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.settings.AstrSettings
 import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
-import io.github.koyatofu.astr.remote.UserRemote
+import io.github.koyatofu.astr.remote.RemoteFixture
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -28,9 +27,10 @@ class TwinProfileFeatureTest {
     private val settings = FakeSettingsRepository()
     private val llm = FakeLlmClient()
     private val clock = FakeClock()
-    private val log = CallLog(capacity = 50)
-    private val feature = TwinProfileFeature(settings, llm, clock)
-    private val remote = UserRemote(feature, log, clock)
+    private val remotes = RemoteFixture(clock, settings, llm)
+    private val log = remotes.log
+    private val feature = remotes.profile
+    private val remote = remotes.user
 
     // region API キー
 

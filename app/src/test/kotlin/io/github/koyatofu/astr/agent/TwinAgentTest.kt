@@ -15,7 +15,7 @@ import io.github.koyatofu.astr.data.usage.FakeUsageRepository
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.frontdesk.DeskFixture
-import io.github.koyatofu.astr.remote.AiToolbox
+import io.github.koyatofu.astr.remote.RemoteFixture
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.minutes
@@ -46,11 +46,11 @@ class TwinAgentTest {
         val agent = TwinAgent(
             f.desk,
             llm,
-            PromptBuilder(f.zone),
+            PromptBuilder { f.zone },
             f.conversations,
             f.settings,
-            UsageMeter(usage, f.settings, f.clock, f.zone),
-            AiToolbox(),
+            UsageMeter(usage, f.settings, f.clock) { f.zone },
+            RemoteFixture(f.clock, f.settings, llm, f.mode).toolbox,
             scope
         )
     }
