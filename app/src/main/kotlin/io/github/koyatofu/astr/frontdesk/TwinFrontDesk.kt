@@ -23,6 +23,7 @@ import io.github.koyatofu.astr.data.settings.SettingsRepository
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
@@ -68,7 +69,7 @@ class TwinFrontDesk @Inject constructor(
     private val ears: SpeechToText,
     private val mouth: SpeechOutput,
     private val clock: Clock,
-    private val zone: ZoneId,
+    private val zone: Provider<ZoneId>,
     @param:ApplicationScope private val scope: CoroutineScope
 ) {
     private val lock = Mutex()
@@ -361,7 +362,7 @@ class TwinFrontDesk @Inject constructor(
     // region 聞く（lock の中で呼ぶ）
 
     private fun hearingProblem(): HearingProblem? =
-        if (mode.state.value != AstrMode.NORMAL) HearingProblem.QUIET else ears.problem()
+        if (mode.current() != AstrMode.NORMAL) HearingProblem.QUIET else ears.problem()
 
     private suspend fun listen() {
         hearingProblem()?.let { return leaveVoice(Notice.of(it)) }
@@ -441,7 +442,7 @@ class TwinFrontDesk @Inject constructor(
     // region 話す（lock の中で呼ぶ）
 
     private fun say(sentence: String) {
-        if (mode.state.value != AstrMode.NORMAL) return
+        if (mode.current() != AstrMode.NORMAL) return
         speakQueue += spokenForm(sentence) ?: return
         if (speakJob != null) return
         speakJob = scope.launch {
@@ -584,8 +585,9 @@ class TwinFrontDesk @Inject constructor(
     private suspend fun hasApiKey(): Boolean = stored { settings.readApiKey() }.getOrNull() != null
 
     // 日の区切り（午前 4 時など）で数えた今日
-    private fun today(config: AstrSettings): LocalDate = clock.now().toJavaInstant().atZone(zone)
-        .minusHours(config.dayBoundaryHour.toLong()).toLocalDate()
+    private fun today(config: AstrSettings): LocalDate =
+        clock.now().toJavaInstant().atZone(zone.get())
+            .minusHours(config.dayBoundaryHour.toLong()).toLocalDate()
 
     private fun rejected(reason: Notice, text: String): Receipt<Nothing> {
         notice = reason

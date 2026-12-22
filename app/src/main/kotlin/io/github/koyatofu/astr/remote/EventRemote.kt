@@ -5,6 +5,7 @@ import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.arch.remote.Remote
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
+import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,6 +15,7 @@ import kotlin.time.Clock
 @Singleton
 class EventRemote @Inject constructor(
     private val profile: TwinProfileFeature,
+    private val quiet: QuietModeFeature,
     log: CallLog,
     clock: Clock
 ) : Remote(Caller.Event, log, clock) {
@@ -21,4 +23,11 @@ class EventRemote @Inject constructor(
         press("profile.show_budget_notice", "$month $percent%") {
             profile.showBudgetNotice(it, month, percent)
         }
+
+    /** [timetableEdited] は、時間割を直した直後のとき。 */
+    suspend fun syncQuietMode(timetableEdited: Boolean = false): Receipt<Unit> =
+        press("quiet.sync", timetableEdited) { quiet.sync(it, timetableEdited) }
+
+    /** 通知の「解除」が押されたとき。 */
+    suspend fun releaseQuietMode(): Receipt<Unit> = press("quiet.release") { quiet.release(it) }
 }

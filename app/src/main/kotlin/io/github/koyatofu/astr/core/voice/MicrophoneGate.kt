@@ -32,7 +32,7 @@ class MicrophoneGate @Inject constructor(
 ) : StatefulCore<Boolean>(initial = false) {
     /** 開けられないなら、その理由。モードが分からないときも開けない。 */
     fun problem(): HearingProblem? = when {
-        mode.state.value != AstrMode.NORMAL -> HearingProblem.QUIET
+        mode.current() != AstrMode.NORMAL -> HearingProblem.QUIET
         !permission.granted() -> HearingProblem.PERMISSION
         else -> null
     }

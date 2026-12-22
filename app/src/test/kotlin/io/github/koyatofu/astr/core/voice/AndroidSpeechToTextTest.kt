@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
+import io.github.koyatofu.astr.arch.FakeClock
 import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.core.mode.ModeController
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +27,7 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 
 @RunWith(RobolectricTestRunner::class)
 class AndroidSpeechToTextTest {
-    private val mode = ModeController().apply { set(AstrMode.NORMAL) }
+    private val mode = ModeController(FakeClock()).apply { set(AstrMode.NORMAL) }
     private val gate = MicrophoneGate(mode) { true }
     private val ears =
         AndroidSpeechToText(ApplicationProvider.getApplicationContext<Context>(), gate)

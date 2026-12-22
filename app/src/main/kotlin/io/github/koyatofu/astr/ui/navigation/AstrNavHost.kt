@@ -7,6 +7,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.koyatofu.astr.ui.conversation.ConversationRoute
 import io.github.koyatofu.astr.ui.settings.SettingsRoute
+import io.github.koyatofu.astr.ui.timetable.TimetableRoute
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -14,6 +15,9 @@ object Conversation
 
 @Serializable
 object Settings
+
+@Serializable
+object TimetableSettings
 
 @Composable
 fun AstrNavHost(modifier: Modifier = Modifier) {
@@ -24,10 +28,19 @@ fun AstrNavHost(modifier: Modifier = Modifier) {
         modifier = modifier
     ) {
         composable<Conversation> {
-            ConversationRoute(onOpenSettings = { navController.navigate(Settings) })
+            ConversationRoute(
+                onOpenSettings = { navController.navigate(Settings) },
+                onOpenTimetable = { navController.navigate(TimetableSettings) }
+            )
         }
         composable<Settings> {
-            SettingsRoute(onBack = { navController.navigateUp() })
+            SettingsRoute(
+                onBack = { navController.navigateUp() },
+                onOpenTimetable = { navController.navigate(TimetableSettings) }
+            )
+        }
+        composable<TimetableSettings> {
+            TimetableRoute(onBack = { navController.navigateUp() })
         }
     }
 }

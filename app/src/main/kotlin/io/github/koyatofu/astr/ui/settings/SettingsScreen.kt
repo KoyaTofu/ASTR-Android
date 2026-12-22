@@ -60,6 +60,7 @@ import java.time.YearMonth
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
+    onOpenTimetable: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -78,6 +79,7 @@ fun SettingsRoute(
         uiState = uiState,
         actions = SettingsActions(
             onBack = onBack,
+            onOpenTimetable = onOpenTimetable,
             onApiKeyInput = viewModel::onApiKeyInput,
             onToggleApiKeyVisible = viewModel::onToggleApiKeyVisible,
             onSaveApiKey = viewModel::onSaveApiKey,
@@ -95,6 +97,7 @@ fun SettingsRoute(
 /** 設定の画面で押せるもの。 */
 data class SettingsActions(
     val onBack: () -> Unit = {},
+    val onOpenTimetable: () -> Unit = {},
     val onApiKeyInput: (String) -> Unit = {},
     val onToggleApiKeyVisible: () -> Unit = {},
     val onSaveApiKey: () -> Unit = {},
@@ -128,6 +131,9 @@ fun SettingsScreen(
                     stringResource(R.string.settings_save_failed),
                     color = MaterialTheme.colorScheme.error
                 )
+            }
+            OutlinedButton(onClick = actions.onOpenTimetable, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.timetable_title))
             }
             if (uiState.loaded) {
                 ApiKeySection(uiState, actions)

@@ -21,6 +21,7 @@ object AppModule {
     fun clock(): Clock = Clock.System
 
     /** 端末のタイムゾーン。「今月」や日の区切りを数えるのに使う。 */
+    // 旅先などで変わるので、使う側は Provider で受け取り、使うたびに聞く
     @Provides
     fun zone(): ZoneId = ZoneId.systemDefault()
 

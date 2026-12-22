@@ -10,6 +10,7 @@ import io.github.koyatofu.astr.data.usage.UsageRepository
 import java.time.YearMonth
 import java.time.ZoneId
 import javax.inject.Inject
+import javax.inject.Provider
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
@@ -27,7 +28,7 @@ class UsageMeter @Inject constructor(
     private val usage: UsageRepository,
     private val settings: SettingsRepository,
     private val clock: Clock,
-    private val zone: ZoneId
+    private val zone: Provider<ZoneId>
 ) {
     /** AI の応答 1 回分を記録する。 */
     suspend fun record(purpose: UsagePurpose, model: String, tokens: TokenCounts): Result<Unit> {
@@ -44,7 +45,7 @@ class UsageMeter @Inject constructor(
     }
 
     /** 端末のタイムゾーンでの今月。 */
-    fun currentMonth(): YearMonth = YearMonth.from(clock.now().toJavaInstant().atZone(zone))
+    fun currentMonth(): YearMonth = YearMonth.from(clock.now().toJavaInstant().atZone(zone.get()))
 
     /** [month] の 1 日 0 時（端末のタイムゾーン）以後の使用量の合計を流す。今月の表示に使う。 */
     fun observeMonth(month: YearMonth): Flow<MonthlyUsage> =
@@ -59,7 +60,7 @@ class UsageMeter @Inject constructor(
         }
 
     private fun startOf(month: YearMonth): Instant =
-        month.atDay(1).atStartOfDay(zone).toInstant().toKotlinInstant()
+        month.atDay(1).atStartOfDay(zone.get()).toInstant().toKotlinInstant()
 
     companion object {
         private const val PER_MILLION = 1_000_000L

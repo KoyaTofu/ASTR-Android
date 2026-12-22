@@ -5,15 +5,22 @@ import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.arch.remote.Remote
 import io.github.koyatofu.astr.core.ai.ApiKey
+import io.github.koyatofu.astr.data.timetable.TimetableEntry
+import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
+import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** ユーザーが押すリモコン。画面と、声を聞く常駐サービスが使う。 */
 @Singleton
 class UserRemote @Inject constructor(
     private val profile: TwinProfileFeature,
+    private val quiet: QuietModeFeature,
+    private val alarms: AlarmFeature,
     log: CallLog,
     clock: Clock
 ) : Remote(Caller.User, log, clock) {
@@ -34,4 +41,22 @@ class UserRemote @Inject constructor(
 
     suspend fun dismissBudgetNotice(): Receipt<Unit> =
         press("profile.dismiss_budget_notice") { profile.dismissBudgetNotice(it) }
+
+    /** [until] が null なら、解除するまで。 */
+    suspend fun startQuietMode(until: Instant?): Receipt<Unit> =
+        press("quiet.start", until) { quiet.start(it, until) }
+
+    suspend fun releaseQuietMode(): Receipt<Unit> = press("quiet.release") { quiet.release(it) }
+
+    suspend fun saveTimetableEntry(entry: TimetableEntry): Receipt<Unit> =
+        press("timetable.save_entry", entry) { alarms.saveEntry(it, entry) }
+
+    suspend fun deleteTimetableEntry(id: Long): Receipt<Unit> =
+        press("timetable.delete_entry", id) { alarms.deleteEntry(it, id) }
+
+    suspend fun addTimetableException(date: LocalDate): Receipt<Unit> =
+        press("timetable.add_exception", date) { alarms.addException(it, date) }
+
+    suspend fun removeTimetableException(date: LocalDate): Receipt<Unit> =
+        press("timetable.remove_exception", date) { alarms.removeException(it, date) }
 }
