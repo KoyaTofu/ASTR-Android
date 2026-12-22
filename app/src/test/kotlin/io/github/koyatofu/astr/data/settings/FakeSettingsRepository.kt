@@ -18,6 +18,9 @@ class FakeSettingsRepository(initial: AstrSettings = AstrSettings()) : SettingsR
     /** 書き込みにかかる時間。画面を閉じても保存が続くかを試すときに使う。 */
     var writeDelay: Duration = Duration.ZERO
 
+    /** API キーの読み出しにかかる時間。 */
+    var readDelay: Duration = Duration.ZERO
+
     /** true にすると、API キーの読み出しが失敗する（復号できないときの代わり）。 */
     var failReadApiKey = false
 
@@ -26,15 +29,21 @@ class FakeSettingsRepository(initial: AstrSettings = AstrSettings()) : SettingsR
         return write { settings.value = transform(settings.value) }
     }
 
-    override suspend fun readApiKey(): Result<String?> = if (failReadApiKey) {
-        Result.failure(IllegalStateException("復号に失敗した（テスト）"))
-    } else {
-        Result.success(storedApiKey)
+    override suspend fun readApiKey(): Result<String?> {
+        delay(readDelay)
+        return if (failReadApiKey) {
+            Result.failure(IllegalStateException("復号に失敗した（テスト）"))
+        } else {
+            Result.success(storedApiKey)
+        }
     }
 
-    override suspend fun saveApiKey(apiKey: String): Result<Unit> = write {
-        storedApiKey = apiKey
-        hasApiKey.value = true
+    override suspend fun saveApiKey(apiKey: String): Result<Unit> {
+        delay(writeDelay)
+        return write {
+            storedApiKey = apiKey
+            hasApiKey.value = true
+        }
     }
 
     override suspend fun clearApiKey(): Result<Unit> = write {

@@ -20,6 +20,7 @@ import kotlin.time.Duration.Companion.seconds
  * @param window 決まりの判定で振り返る時間。
  * @param maxRecent 振り返る呼び出しの件数の上限。
  * @param timeout 1 回の処理の時間の上限。
+ * @param waitTimeout 前の仕事が終わるのを待つ時間の上限。過ぎたら断る。
  * @param reverses 後の呼び出しが、前の呼び出しを逆に変えるかどうか。
  *   既定では、同じ操作を違う入力で呼んだものだけを「逆に変える」とみなす。
  *   開始と終了のように別の操作で逆に変えるもの（例：`quiet_mode.start` と `quiet_mode.stop`）は
@@ -29,6 +30,7 @@ open class ConflictPolicy(
     val window: Duration = 5.minutes,
     val maxRecent: Int = 32,
     val timeout: Duration = 5.seconds,
+    val waitTimeout: Duration = 1.seconds,
     private val reverses: (later: Call, earlier: Call) -> Boolean = { later, earlier ->
         later.action == earlier.action && later.input != earlier.input
     }
@@ -37,6 +39,7 @@ open class ConflictPolicy(
         require(maxRecent > 0) { "maxRecent must be positive: $maxRecent" }
         require(window.isPositive()) { "window must be positive: $window" }
         require(timeout.isPositive()) { "timeout must be positive: $timeout" }
+        require(waitTimeout.isPositive()) { "waitTimeout must be positive: $waitTimeout" }
     }
 
     /**

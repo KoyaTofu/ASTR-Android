@@ -15,11 +15,13 @@ import java.util.Base64
 import javax.inject.Inject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** DataStore に置く設定。API キーは [SecretCipher] で暗号化した形でだけ置く。 */
 internal class DataStoreSettingsRepository @Inject constructor(
@@ -66,7 +68,8 @@ internal class DataStoreSettingsRepository @Inject constructor(
 
     // 暗号化の失敗の文に API キーが混ざらないよう、例外の種類だけを残した文に置き換える
     private suspend inline fun <T> secretCatching(crossinline block: suspend () -> T): Result<T> =
-        dataCatching { block() }.recoverCatching { e ->
+        // 端末の鍵の処理は止まることがあるので、画面のスレッドで動かさない
+        dataCatching { withContext(Dispatchers.IO) { block() } }.recoverCatching { e ->
             throw IllegalStateException("API キーを扱えなかった（${e::class.simpleName}）")
         }
 

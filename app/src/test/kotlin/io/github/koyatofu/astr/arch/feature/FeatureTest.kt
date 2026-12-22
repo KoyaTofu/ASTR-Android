@@ -9,11 +9,14 @@ import io.github.koyatofu.astr.arch.remote.Receipt
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -155,6 +158,92 @@ class FeatureTest {
         (1..50).map { async { feature.increment(call()) } }.awaitAll()
 
         assertEquals(50, feature.state.count)
+    }
+
+    /**
+     * 番号：TEST-ARCH-15
+     * 確かめること：仕事中に来た呼び出しは、待つ時間の上限を過ぎたら断られること。
+     * 成功の条件：2 つ目の受付票が 1 秒後に Rejected（実行中）になり、状態は 1 つ目の分だけ変わる。
+     */
+    @Test
+    fun handle_busyPastWaitTimeout_rejects() = runTest {
+        val feature = CounterFeature(clock)
+        val gate = CompletableDeferred<Unit>()
+        val first = async { feature.incrementAfter(call(), gate) }
+        runCurrent()
+
+        val second = feature.increment(call())
+
+        assertEquals(1_000L, testScheduler.currentTime)
+        assertEquals(Receipt.Rejected(Feature.BUSY), second)
+        assertEquals(CounterState(), feature.state)
+        gate.complete(Unit)
+        assertEquals(Receipt.Done(1), first.await())
+    }
+
+    /**
+     * 番号：TEST-ARCH-16
+     * 確かめること：待つ時間のうちに前の仕事が終われば、断られずに実行されること。
+     * 成功の条件：900 ミリ秒で前の仕事が終わると、2 つ目の受付票が Done(2) になる。
+     */
+    @Test
+    fun handle_busyWithinWaitTimeout_runs() = runTest {
+        val feature = CounterFeature(clock)
+        val gate = CompletableDeferred<Unit>()
+        launch { feature.incrementAfter(call(), gate) }
+        runCurrent()
+        val second = async { feature.increment(call()) }
+
+        advanceTimeBy(900)
+        gate.complete(Unit)
+
+        assertEquals(Receipt.Done(2), second.await())
+    }
+
+    /**
+     * 番号：TEST-ARCH-17
+     * 確かめること：待つ締め切りと鍵の受け取りが同じ時刻に重なっても、鍵が返されること。
+     * 成功の条件：2 つ目がどちらの受付票になっても、その次の呼び出しが Done になる。
+     */
+    @Test
+    fun handle_waitTimeoutRacesWithUnlock_releasesLock() = runTest {
+        for (order in listOf(true, false)) {
+            val feature = CounterFeature(clock)
+            val gate = CompletableDeferred<Unit>()
+            launch { feature.incrementAfter(call(), gate) }
+            runCurrent()
+            if (order) launch { delay(1_000).also { gate.complete(Unit) } }
+            val second = async { feature.increment(call()) }
+            runCurrent()
+            if (!order) launch { delay(1_000).also { gate.complete(Unit) } }
+
+            second.await()
+
+            assertTrue(feature.increment(call()) is Receipt.Done)
+        }
+    }
+
+    // endregion
+
+    // region 途中の状態
+
+    /**
+     * 番号：TEST-ARCH-18
+     * 確かめること：publish した状態は処理の途中で見え、失敗しても残ること。publish していない変更は捨てること。
+     * 成功の条件：待っている間も失敗した後も、label が「途中」で count は 0 のまま。
+     */
+    @Test
+    fun publish_isVisibleDuringBodyAndSurvivesFailure() = runTest {
+        val feature = CounterFeature(clock)
+        val gate = CompletableDeferred<Unit>()
+        val running = async { feature.publishThenFail(call(), gate) }
+        runCurrent()
+        assertEquals(CounterState(label = "途中"), feature.state)
+
+        gate.complete(Unit)
+
+        assertTrue(running.await() is Receipt.Failed)
+        assertEquals(CounterState(label = "途中"), feature.state)
     }
 
     // endregion
