@@ -89,3 +89,5 @@
 | Android の音声認識 | `AndroidSpeechToText` |
 | Android の読み上げ | `AndroidSpeechOutput` |
 | Android の通知 | `AstrNotifier` |
+| Android の設定の画面 | `ConversationScreen` |
+| ブラウザ | `ConversationScreen`、`SettingsScreen` |

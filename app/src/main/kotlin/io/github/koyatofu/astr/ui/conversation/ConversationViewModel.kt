@@ -2,6 +2,7 @@ package io.github.koyatofu.astr.ui.conversation
 
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.koyatofu.astr.ApplicationScope
 import io.github.koyatofu.astr.arch.caller.AstrViewModel
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.voice.MicrophoneGate
@@ -10,6 +11,7 @@ import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.frontdesk.TwinFrontDesk
 import io.github.koyatofu.astr.remote.UserRemote
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +38,8 @@ class ConversationViewModel @Inject constructor(
     profile: TwinProfileFeature,
     gate: MicrophoneGate,
     conversations: ConversationRepository,
-    private val desk: TwinFrontDesk
+    private val desk: TwinFrontDesk,
+    @param:ApplicationScope private val appScope: CoroutineScope
 ) : AstrViewModel<UserRemote>(remote) {
     private val _uiState = MutableStateFlow(ConversationUiState())
     val uiState: StateFlow<ConversationUiState> = _uiState.asStateFlow()
@@ -83,9 +86,17 @@ class ConversationViewModel @Inject constructor(
     fun onDraftChanged(text: String) = call { setDraftPresent(text.isNotBlank()) }
 
     fun onSend(text: String) {
+        if (_uiState.value.sending) return
+        _uiState.update { it.copy(sending = true) }
         viewModelScope.launch {
-            if (desk.send(text) is Receipt.Done) _uiState.update { it.copy(sentText = text) }
+            val sent = desk.send(text) is Receipt.Done
+            _uiState.update { it.copy(sending = false, sentText = text.takeIf { sent }) }
         }
+    }
+
+    /** 画面がなくなったら、入力欄もなくなる。書きかけを理由に聞き続けないようにする。 */
+    override fun onCleared() {
+        appScope.launch { desk.setDraftPresent(false) }
     }
 
     /** 画面が入力欄を片付けたら呼ぶ。 */

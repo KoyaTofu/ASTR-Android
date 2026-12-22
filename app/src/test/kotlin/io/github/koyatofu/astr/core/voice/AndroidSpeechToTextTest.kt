@@ -2,6 +2,7 @@ package io.github.koyatofu.astr.core.voice
 
 import android.content.Context
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import io.github.koyatofu.astr.core.mode.AstrMode
@@ -67,7 +68,7 @@ class AndroidSpeechToTextTest {
     /**
      * 番号：TEST-CONV-68
      * 確かめること：OS の失敗が、無言と、理由つきの失敗に分かれること。
-     * 成功の条件：聞き取れないと使用中は無言、権限と通信の失敗は理由つきになる。
+     * 成功の条件：聞き取れないと使用中は無言になる。ASTR に権限があるのに権限の失敗が返ったら「使えない」になる。
      */
     @Test
     fun errors_areMappedToReasons() {
@@ -76,8 +77,8 @@ class AndroidSpeechToTextTest {
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT to Heard.Silence,
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY to Heard.Silence,
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS to
-                Heard.Failed(HearingProblem.PERMISSION),
-            SpeechRecognizer.ERROR_NETWORK to Heard.Failed(HearingProblem.UNAVAILABLE)
+                Heard.Failed(HearingProblem.UNAVAILABLE),
+            SpeechRecognizer.ERROR_CLIENT to Heard.Failed(HearingProblem.UNAVAILABLE)
         )
         for ((error, result) in expected) {
             heard.clear()
@@ -90,6 +91,31 @@ class AndroidSpeechToTextTest {
 
     /**
      * 番号：TEST-CONV-68
+     * 確かめること：端末の中だけで認識できないとき、1 回だけネットも使って聞き直すこと。
+     * 成功の条件：初めは端末の中だけで頼み、言葉のデータがなければ無言として聞き直し、次はネットも使って頼む。2 回目の失敗は「使えない」になる。
+     */
+    @Test
+    fun offlineUnavailable_retriesWithNetwork() {
+        listen()
+        assertTrue(offlineOnly())
+        recognizer.triggerOnError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        idleMainLooper()
+        listen()
+        assertFalse(offlineOnly())
+        recognizer.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+        idleMainLooper()
+
+        assertEquals(
+            listOf(Heard.Silence, Heard.Failed(HearingProblem.UNAVAILABLE)),
+            heard
+        )
+    }
+
+    private fun offlineOnly() = recognizer.lastRecognizerIntent
+        .getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+
+    /**
+     * 番号：TEST-CONV-68
      * 確かめること：聞くのをやめるか、聞かないモードになると、OS の音声認識を片付けること。
      * 成功の条件：どちらの場合も「使用中」が消え、聞かないモードでは理由が流れる。
      */
@@ -99,6 +125,7 @@ class AndroidSpeechToTextTest {
         job.cancel()
         idleMainLooper()
         assertFalse(gate.state.value)
+        assertTrue(recognizer.isDestroyed)
 
         listen()
         assertTrue(gate.state.value)

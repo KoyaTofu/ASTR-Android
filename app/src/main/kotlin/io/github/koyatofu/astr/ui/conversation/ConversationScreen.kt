@@ -108,14 +108,16 @@ fun ConversationRoute(
 private fun rememberVoiceStarter(onStartVoice: () -> Unit): (Boolean) -> Unit {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    var openSettings by remember { mutableStateOf(false) }
+    var fromNotice by remember { mutableStateOf(false) }
+    var couldAskAgain by remember { mutableStateOf(false) }
+    fun canAskAgain() =
+        activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
         val refused = granted[Manifest.permission.RECORD_AUDIO] == false
-        val canAskAgain =
-            activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
-        if (refused && openSettings && !canAskAgain) {
+        // 前も今も聞き直せないなら、Android は確認を出していない
+        if (refused && fromNotice && !couldAskAgain && !canAskAgain()) {
             context.startActivity(
                 Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -126,8 +128,9 @@ private fun rememberVoiceStarter(onStartVoice: () -> Unit): (Boolean) -> Unit {
         // 断られていれば、窓口係が案内を出す
         onStartVoice()
     }
-    return { fromNotice ->
-        openSettings = fromNotice
+    return { pressedNotice ->
+        fromNotice = pressedNotice
+        couldAskAgain = canAskAgain()
         val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) onStartVoice() else launcher.launch(VOICE_PERMISSIONS)
@@ -161,7 +164,7 @@ fun ConversationScreen(
             Banners(uiState, actions)
             Bubbles(uiState.bubbles, actions.onRetry, Modifier.weight(1f))
             Orb(uiState.desk, actions)
-            InputRow(uiState.sentText, actions)
+            InputRow(uiState.sentText, uiState.sending, actions)
             VoiceButtons(uiState.desk, actions)
         }
     }
@@ -391,7 +394,7 @@ private fun Orb(desk: FrontDeskState, actions: ConversationActions) {
 }
 
 @Composable
-private fun InputRow(sentText: String?, actions: ConversationActions) {
+private fun InputRow(sentText: String?, sending: Boolean, actions: ConversationActions) {
     val input = rememberTextFieldState()
     LaunchedEffect(input) {
         snapshotFlow { input.text.toString() }.collect(actions.onDraftChanged)
@@ -416,7 +419,7 @@ private fun InputRow(sentText: String?, actions: ConversationActions) {
         )
         Button(
             onClick = { actions.onSend(input.text.toString()) },
-            enabled = input.text.isNotBlank()
+            enabled = !sending && input.text.isNotBlank()
         ) { Text(stringResource(R.string.conversation_send)) }
     }
 }

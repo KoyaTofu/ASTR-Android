@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.core.voice
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -27,6 +28,10 @@ class AndroidSpeechToText @Inject constructor(
     private val gate: MicrophoneGate
 ) : SpeechToText {
     private val audio = context.getSystemService(AudioManager::class.java)
+
+    // 端末の中だけで認識する。日本語のデータがないと分かったら、アプリが動いている間はネットも使う
+    @Volatile
+    private var offlineOnly = true
 
     override fun problem(): HearingProblem? = gate.problem()
         ?: HearingProblem.UNAVAILABLE.takeIf {
@@ -64,7 +69,9 @@ class AndroidSpeechToText @Inject constructor(
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
         try {
-            recognizer.startListening(REQUEST)
+            recognizer.startListening(
+                Intent(REQUEST).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offlineOnly)
+            )
         } catch (_: SecurityException) {
             // 確かめてから始めるまでの間に、権限が外された
             trySend(Heard.Failed(HearingProblem.PERMISSION))
@@ -87,8 +94,14 @@ class AndroidSpeechToText @Inject constructor(
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> Heard.Silence
 
+        // このアプリに権限があるのに返ることもある（音声認識のアプリの側に、権限がないとき）
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-            Heard.Failed(HearingProblem.PERMISSION)
+            Heard.Failed(gate.problem() ?: HearingProblem.UNAVAILABLE)
+
+        in NEEDS_NETWORK if offlineOnly -> {
+            offlineOnly = false
+            Heard.Silence
+        }
 
         else -> Heard.Failed(HearingProblem.UNAVAILABLE)
     }
@@ -101,7 +114,16 @@ class AndroidSpeechToText @Inject constructor(
             )
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            // 端末の中で認識できるなら、声を外に出さない
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+
+        /** 端末の中だけでは認識できないときに返る失敗。 */
+        val NEEDS_NETWORK = buildSet {
+            add(SpeechRecognizer.ERROR_NETWORK)
+            add(SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
+            add(SpeechRecognizer.ERROR_SERVER)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+                add(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+            }
+        }
     }
 }

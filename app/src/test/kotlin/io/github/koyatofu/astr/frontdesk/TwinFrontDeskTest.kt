@@ -207,6 +207,26 @@ class TwinFrontDeskTest {
         assertFalse(f.state.inVoice)
     }
 
+    /**
+     * 番号：TEST-CONV-70
+     * 確かめること：文字の返事を待つ間に声の会話を始めると、その返事を声で受け取ること。
+     * 成功の条件：始めてもマイクは開かず、届いた返事を読み上げてから聞き始める。
+     */
+    @Test
+    fun startVoice_whileWaiting_speaksReplyFirst() = deskTest {
+        desk.send("聞いて")
+        assertEquals(Receipt.Done(Unit), desk.startVoice())
+        test.runCurrent()
+        assertEquals(Activity.THINKING, f.state.activity)
+        assertFalse(f.ears.open)
+
+        desk.addSentence(f.replyId, "はい。")
+        desk.finishReply(f.replyId)
+        pass(1.1)
+        assertEquals(listOf("はい。"), f.mouth.spoken)
+        assertTrue(f.ears.open)
+    }
+
     // endregion
 
     // region 文字の発言

@@ -13,21 +13,29 @@ data class ConversationUiState(
     /** マイクが開いている。 */
     val microphoneInUse: Boolean = false,
     val budgetNotice: BudgetNotice? = null,
+    /** 送っている最中。続けて押しても、2 回送らない。 */
+    val sending: Boolean = false,
     /** 送れた文字。画面は、入力欄がこれと同じなら空にして、知らせる。 */
     val sentText: String? = null
 ) {
-    val bubbles: List<Bubble> = messages.mapIndexed { i, message ->
+    val bubbles: List<Bubble> = messages.mapIndexedNotNull { i, message ->
         val last = i == messages.lastIndex
-        Bubble(
-            id = message.id,
-            speaker = message.speaker,
-            text = when {
-                message.id == desk.waiting?.id -> desk.waiting.text
-                last && message.status == MessageStatus.PENDING -> desk.unsavedReply.orEmpty()
-                else -> message.text
-            },
-            canRetry = last && message.status == MessageStatus.FAILED && desk.waiting == null
-        )
+        val text = when {
+            message.id == desk.waiting?.id -> desk.waiting.text
+
+            message.status != MessageStatus.PENDING -> message.text
+
+            // もう待っていない返事待ちの行は、残せなかった返事。前の発言の分は出さない
+            else -> desk.unsavedReply?.takeIf { last }
+        }
+        text?.let {
+            Bubble(
+                id = message.id,
+                speaker = message.speaker,
+                text = it,
+                canRetry = last && message.status == MessageStatus.FAILED && desk.waiting == null
+            )
+        }
     }
 }
 

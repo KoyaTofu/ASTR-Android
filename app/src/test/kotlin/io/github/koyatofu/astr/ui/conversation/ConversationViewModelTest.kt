@@ -12,11 +12,13 @@ import io.github.koyatofu.astr.frontdesk.Notice
 import io.github.koyatofu.astr.remote.EventRemote
 import io.github.koyatofu.astr.remote.UserRemote
 import java.time.YearMonth
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -49,7 +51,8 @@ class ConversationViewModelTest {
             profile,
             f.gate,
             f.conversations,
-            f.desk
+            f.desk,
+            scope
         )
         val ui get() = vm.uiState.value
     }
@@ -82,6 +85,26 @@ class ConversationViewModelTest {
         assertEquals(listOf("こんにちは", ""), x.ui.bubbles.map { it.text })
         x.vm.onInputCleared()
         assertNull(x.ui.sentText)
+    }
+
+    /**
+     * 番号：TEST-CONV-59
+     * 確かめること：「送る」を続けて押しても、同じ発言が 2 回入らないこと。
+     * 成功の条件：送っている間の 2 回目は無視され、発言は 1 つだけになる。
+     */
+    @Test
+    fun send_twice_sendsOnce() = screenTest { x ->
+        x.f.saveKey()
+        x.f.conversations.writeDelay = 1.seconds
+        x.vm.onSend("こんにちは")
+        runCurrent()
+        assertTrue(x.ui.sending)
+        x.vm.onSend("こんにちは")
+        advanceTimeBy(5.seconds)
+        runCurrent()
+
+        assertFalse(x.ui.sending)
+        assertEquals(listOf("こんにちは", ""), x.ui.bubbles.map { it.text })
     }
 
     // endregion

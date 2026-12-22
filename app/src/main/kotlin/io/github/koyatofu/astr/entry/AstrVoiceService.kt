@@ -63,7 +63,8 @@ class AstrVoiceService : Service() {
         watching?.cancel()
         watching = scope.launch {
             desk.state.first { !it.inVoice }
-            stopSelf()
+            // すぐ次の声の会話が始まっていたら、新しい開始が届いているので止まらない
+            stopSelf(startId)
         }
         return START_NOT_STICKY
     }

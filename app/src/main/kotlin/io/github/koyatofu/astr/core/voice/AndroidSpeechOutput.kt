@@ -10,6 +10,8 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,11 +22,15 @@ class AndroidSpeechOutput @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) : SpeechOutput {
     private val preparing = Mutex()
+
+    @Volatile
     private var engine: TextToSpeech? = null
 
     override suspend fun speak(text: String): Result<Unit> {
         val tts = preparing.withLock { engine ?: prepare().also { engine = it } }
             ?: return Result.failure(IllegalStateException("日本語の読み上げが使えない"))
+        // 準備の間に止められていたら、声を出さない
+        currentCoroutineContext().ensureActive()
         return suspendCancellableCoroutine { waiter ->
             val id = UUID.randomUUID().toString()
             fun finish(result: Result<Unit>) {
@@ -48,7 +54,13 @@ class AndroidSpeechOutput @Inject constructor(
             })
             waiter.invokeOnCancellation { tts.stop() }
             if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
+                // 読み上げのアプリとの接続が切れている。次に話すときに準備し直す
+                engine = null
+                tts.shutdown()
                 finish(Result.failure(IllegalStateException("読み上げを始められない")))
+            } else if (!waiter.isActive) {
+                // 止めるのと始めるのがすれ違ったら、止めるほうを通す
+                tts.stop()
             }
         }
     }
