@@ -38,12 +38,12 @@
 | F-022 | タイマーをかける | `AlarmFeature` | [タイマー](../specs/timer.md) | 作成済み |
 | F-023 | タイマーを止める | `AlarmFeature` | [タイマー](../specs/timer.md) | 作成済み |
 | F-024 | タイマーを今の時刻に合わせる | `AlarmFeature` | [タイマー](../specs/timer.md) | 作成済み |
-| F-025 | 記憶を足す | `MemoryFeature` | 未着手 | 未着手 |
-| F-026 | 記憶を直す | `MemoryFeature` | 未着手 | 未着手 |
-| F-027 | 記憶を消す | `MemoryFeature` | 未着手 | 未着手 |
-| F-028 | 記憶を消すのを決める | `MemoryFeature` | 未着手 | 未着手 |
-| F-029 | 記憶を消すのをやめる | `MemoryFeature` | 未着手 | 未着手 |
-| F-030 | 議事録を消す | `MemoryFeature` | 未着手 | 未着手 |
+| F-025 | 記憶を足す | `MemoryFeature` | [記憶](../specs/memory.md) | 未着手 |
+| F-026 | 記憶を直す | `MemoryFeature` | [記憶](../specs/memory.md) | 未着手 |
+| F-027 | 記憶を消す | `MemoryFeature` | [記憶](../specs/memory.md) | 未着手 |
+| F-028 | 記憶を消すのを決める | `MemoryFeature` | [記憶](../specs/memory.md) | 未着手 |
+| F-029 | 記憶を消すのをやめる | `MemoryFeature` | [記憶](../specs/memory.md) | 未着手 |
+| F-030 | 議事録を消す | `MemoryFeature` | [記憶](../specs/memory.md) | 未着手 |
 
 ## 作る順番
 
