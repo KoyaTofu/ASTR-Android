@@ -6,9 +6,12 @@ import io.github.koyatofu.astr.ApplicationScope
 import io.github.koyatofu.astr.arch.caller.AstrViewModel
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.mode.AstrMode
+import io.github.koyatofu.astr.core.time.nextAfter
 import io.github.koyatofu.astr.core.time.toClockText
 import io.github.koyatofu.astr.core.voice.MicrophoneGate
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
+import io.github.koyatofu.astr.data.conversation.EarlierMessage
+import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.alarm.Timer
@@ -33,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -40,6 +44,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -74,11 +79,18 @@ class ConversationViewModel @Inject constructor(
         desk.state.map { it.sessionId }
             .distinctUntilChanged()
             .flatMapLatest { id ->
-                // 読めなければ、吹き出しを出さない
-                id?.let { conversations.observeMessages(it).catch { emit(emptyList()) } }
-                    ?: flowOf(emptyList())
+                if (id == null) return@flatMapLatest flowOf(NO_MESSAGES)
+                // 読めなければ、吹き出しを出さない。前のやりとりを待たずに、今日の会話を先に出す
+                val today = conversations.observeMessages(id).catch { emit(emptyList()) }
+                val earlier = conversations.observeEarlierMessages(id, EARLIER_TURNS)
+                    .onStart { emit(emptyList()) }
+                    .catch { emit(emptyList()) }
+                combine(today, earlier) { now, before -> now to before }
             }
-            .onEach { rows -> _uiState.update { it.copy(messages = rows) } }
+            // 日が変わったときに同じ行が 2 つ並ばないように、一緒に入れ替える
+            .onEach { (now, before) ->
+                _uiState.update { it.copy(messages = now, earlier = before) }
+            }
             .launchIn(viewModelScope)
         settings.settings
             .onEach { now -> _uiState.update { it.copy(twin = now.twin) } }
@@ -159,9 +171,15 @@ class ConversationViewModel @Inject constructor(
         startVoice()
     }
 
-    /** [length] が null なら、解除するまで。 */
-    fun onStartQuiet(length: Duration?) =
-        press({ startQuietMode(length?.let { clock.now() + it }) })
+    fun onStartQuiet(length: QuietLength) {
+        val now = clock.now()
+        val until = when (length) {
+            QuietLength.Forever -> null
+            is QuietLength.For -> now + length.length
+            is QuietLength.Until -> length.time.nextAfter(now, zone.get())
+        }
+        press({ startQuietMode(until) })
+    }
 
     fun onStopTimer(id: Long) = press({ stopTimer(id) })
 
@@ -213,5 +231,12 @@ class ConversationViewModel @Inject constructor(
 
     private fun call(button: suspend TwinFrontDesk.() -> Unit) {
         viewModelScope.launch { desk.button() }
+    }
+
+    private companion object {
+        /** 今日より前のやりとりを、さかのぼって見せる往復の数。 */
+        const val EARLIER_TURNS = 10
+
+        val NO_MESSAGES = emptyList<Message>() to emptyList<EarlierMessage>()
     }
 }

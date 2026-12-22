@@ -15,7 +15,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,8 +32,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -74,9 +72,8 @@ import io.github.koyatofu.astr.ui.theme.AstrColors
 import io.github.koyatofu.astr.ui.theme.AstrTheme
 import io.github.koyatofu.astr.ui.twin.color
 import io.github.koyatofu.astr.ui.twin.shape
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun ConversationRoute(
@@ -156,7 +153,7 @@ private fun rememberVoiceStarter(onStartVoice: () -> Unit): (Boolean) -> Unit {
 data class ConversationActions(
     val onOpenSettings: () -> Unit = {},
     val onOpenTimetable: () -> Unit = {},
-    val onStartQuiet: (Duration?) -> Unit = {},
+    val onStartQuiet: (QuietLength) -> Unit = {},
     val onReleaseQuiet: () -> Unit = {},
     val onStopTimer: (Long) -> Unit = {},
     val onForget: (Long) -> Unit = {},
@@ -185,7 +182,7 @@ fun ConversationScreen(
             Header(uiState.twin.name, uiState.microphoneInUse, actions)
             Banners(uiState, actions)
             uiState.timers.forEach { TimerItem(it, actions.onStopTimer) }
-            Bubbles(uiState.bubbles, actions.onRetry, Modifier.weight(1f))
+            ChatRows(uiState.rows, actions.onRetry, Modifier.weight(1f))
             Orb(uiState.desk, uiState.twin, actions)
             InputRow(uiState.sentText, uiState.sending, actions)
             VoiceButtons(uiState.desk, actions)
@@ -225,30 +222,6 @@ private fun Header(name: String?, microphoneInUse: Boolean, actions: Conversatio
                 painterResource(R.drawable.ic_settings),
                 contentDescription = stringResource(R.string.settings_open)
             )
-        }
-    }
-}
-
-@Composable
-private fun QuietMenu(onStart: (Duration?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(
-                painterResource(R.drawable.ic_quiet),
-                contentDescription = stringResource(R.string.quiet_start)
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            QUIET_LENGTHS.forEach { (text, length) ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(text)) },
-                    onClick = {
-                        open = false
-                        onStart(length)
-                    }
-                )
-            }
         }
     }
 }
@@ -412,9 +385,9 @@ private fun NoticeButton(notice: Notice, actions: ConversationActions) {
 // region 吹き出し
 
 @Composable
-private fun Bubbles(bubbles: List<Bubble>, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun ChatRows(rows: List<ChatRow>, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val list = rememberLazyListState()
-    LaunchedEffect(bubbles.lastOrNull()?.id) { list.scrollToItem(0) }
+    LaunchedEffect(rows.lastOrNull()?.key) { list.scrollToItem(0) }
     // 新しいものを下に置き、いつも一番下が見えるようにする
     LazyColumn(
         state = list,
@@ -424,9 +397,25 @@ private fun Bubbles(bubbles: List<Bubble>, onRetry: () -> Unit, modifier: Modifi
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
     ) {
-        items(bubbles.asReversed(), key = { it.id }) { BubbleRow(it, onRetry) }
+        items(rows.asReversed(), key = { it.key }) { row ->
+            when (row) {
+                is ChatRow.Day -> DayRow(row.date)
+                is ChatRow.Talk -> BubbleRow(row.bubble, onRetry)
+            }
+        }
     }
 }
+
+@Composable
+private fun DayRow(date: LocalDate?) = Text(
+    date?.let(DAY::format) ?: stringResource(R.string.conversation_today),
+    color = AstrColors.Muted,
+    style = MaterialTheme.typography.labelMedium,
+    textAlign = TextAlign.Center,
+    modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 4.dp)
+)
 
 @Composable
 private fun BubbleRow(bubble: Bubble, onRetry: () -> Unit) {
@@ -514,16 +503,10 @@ private fun VoiceButtons(desk: FrontDeskState, actions: ConversationActions) {
 
 // endregion
 
+private val DAY = DateTimeFormatter.ofPattern("M/d")
+
 private const val BILLING_URL = "https://console.anthropic.com/settings/billing"
 private const val LIMITS_URL = "https://console.anthropic.com/settings/limits"
-
-/** 聞かないモードの長さ。null は、解除するまで。 */
-private val QUIET_LENGTHS = listOf(
-    R.string.quiet_length_released to null,
-    R.string.quiet_length_30_minutes to 30.minutes,
-    R.string.quiet_length_1_hour to 1.hours,
-    R.string.quiet_length_3_hours to 3.hours
-)
 
 @Preview
 @Composable

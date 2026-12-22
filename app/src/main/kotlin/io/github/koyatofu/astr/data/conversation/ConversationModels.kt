@@ -50,6 +50,9 @@ data class Message(
     val hasAttachments: Boolean
 )
 
+/** 今日より前の議事録の 1 行。[sessionDate] は、その会話の会話日付。 */
+data class EarlierMessage(val message: Message, val sessionDate: LocalDate)
+
 /** 議事録に足す行。返事は、返事待ちの行として足し、終わったら [FinishedReply] で書き換える。 */
 data class NewMessage(
     val sessionId: Long,

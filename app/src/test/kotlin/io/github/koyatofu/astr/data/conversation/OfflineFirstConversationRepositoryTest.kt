@@ -49,6 +49,50 @@ class OfflineFirstConversationRepositoryTest {
         ).getOrThrow()
     }
 
+    // region 前のやりとり
+
+    /**
+     * 番号：TEST-CONV-71
+     * 確かめること：今日より前のやりとりを、日をまたいで新しいほうから決めた往復だけ読めること。
+     * 成功の条件：往復は発言の数で数え、返事も付いてくる。今日の会話は混ざらず、足りなければあるだけ出る。
+     */
+    @Test
+    fun observeEarlierMessages_countsTurnsAcrossDays() = runTest {
+        suspend fun talk(daysAgo: Long, vararg texts: String): Long {
+            val id = repository.currentSession(today.minusDays(daysAgo)).getOrThrow().id
+            texts.forEach { text ->
+                say(id, text)
+                val reply = NewMessage(
+                    id,
+                    clock.now(),
+                    Speaker.AI,
+                    InputKind.TEXT,
+                    "$text の返事",
+                    MessageStatus.OK
+                )
+                repository.addMessage(reply).getOrThrow()
+            }
+            return id
+        }
+        talk(5, "一", "二")
+        talk(1, "三", "四")
+        val now = talk(0, "今日")
+
+        suspend fun read(turns: Int) = repository.observeEarlierMessages(now, turns).first()
+        assertEquals(
+            listOf("二", "二 の返事", "三", "三 の返事", "四", "四 の返事"),
+            read(3).map { it.message.text }
+        )
+        assertEquals(
+            listOf(5L, 5L, 1L, 1L, 1L, 1L).map(today::minusDays),
+            read(3).map { it.sessionDate }
+        )
+        assertEquals(8, read(4).size)
+        assertEquals(8, read(10).size)
+    }
+
+    // endregion
+
     // region 暗号と、消すこと
 
     /**
