@@ -39,6 +39,8 @@
 | 基本の会話 | [basic-conversation.md](specs/basic-conversation.md) | 双子と声や文字で話す動き |
 | 会話の窓口係と進行役 | [conversation-desk.md](specs/conversation-desk.md) | 窓口係、進行役、会話の画面のシートと、F-006、F-007 |
 | 設定と API キー | [profile-settings.md](specs/profile-settings.md) | API キー、目安額、ドル円レートの機能のシート |
+| 聞かないモードと時間割 | [quiet-timetable.md](specs/quiet-timetable.md) | 聞かないモード、時間割の予定と例外日のシート |
+| タイマー | [timer.md](specs/timer.md) | タイマーをかける、止める機能のシート |
 | 推測の記録 | [guesses.md](specs/guesses.md) | 試作で、AI が推測で埋めた所の一覧 |
 | 基本の会話のデータ | [basic-conversation-data.md](specs/basic-conversation-data.md) | 会話で保存するデータの表 |
 

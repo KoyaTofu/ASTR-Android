@@ -37,9 +37,9 @@
 | --- | --- | --- | --- |
 | C3-1 | モード管理（通常・聞かない・話せないの切り替えと優先順位） | `ModeController` | 試作 |
 | C3-2 | 時間割の計算（曜日と例外日から、いつ何をするか決める） | `TimetableCalculator` | 試作 |
-| C3-3 | 正確な時刻に動かす | `ExactAlarmScheduler` | 試作 |
+| C3-3 | 決めた時刻に動かす（正確なものと、数分遅れてよいもの） | `WakeScheduler` | 試作 |
 | C3-4 | ロック画面の上に全画面で出す | - | 後 |
-| C3-5 | 常駐サービス（画面を閉じても話せる） | `AstrVoiceService` | 試作 |
+| C3-5 | 常駐サービス（画面を閉じても話せる、鳴らし続ける） | `AstrVoiceService`、`RingService` | 試作 |
 | C3-6 | 条件つきの定期処理（充電中・待機中に 1 日 1 回） | - | 後 |
 | C3-7 | 端末の状態の監視（電池、充電、明るさ、ネット接続） | `NetworkMonitor` | 試作（ネットのみ） |
 
@@ -61,7 +61,7 @@
 | C5-1 | 天気の取得と、地名からの場所探し | - | 後 |
 | C5-2 | カレンダーの読み書き | - | 後 |
 | C5-3 | 他アプリの通知の取得と、アプリごとの絞り込み | - | 後 |
-| C5-4 | ASTR 自身の通知（状態の常駐表示、リマインド、充電忘れ） | `AstrNotifier` | 試作 |
+| C5-4 | ASTR 自身の通知（状態の常駐表示、リマインド、充電忘れ） | `AstrNotifier`、`QuietNotifier`、`TimerNotifier` | 試作 |
 | C5-5 | 権限の確認と案内 | `PermissionChecker` | 試作 |
 
 ## C6. データの置き場
@@ -74,6 +74,8 @@
 | C6-2 | 会話の置き場 | `ConversationRepository` | 試作 |
 | C6-3 | 時間割の置き場 | `TimetableRepository` | 試作 |
 | C6-4 | 記憶の置き場 | `MemoryRepository` | 試作 |
+| C6-5 | 聞かないモードの置き場 | `QuietStatusRepository` | 試作 |
+| C6-6 | タイマーの置き場 | `TimerRepository` | 試作 |
 
 ## 外に出る所
 

@@ -345,7 +345,7 @@ flowchart TD
         K1[LlmClient / PromptBuilder]
         K2[SpeechToText / SpeechOutput]
         K3[MicrophoneGate / ModeController]
-        K4[ExactAlarmScheduler / TimetableCalculator / AlarmRinger]
+        K4[WakeScheduler / TimetableCalculator / AlarmRinger]
         K5[AstrNotifier / NetworkMonitor]
     end
     subgraph データ
@@ -389,7 +389,7 @@ flowchart TD
 | 部品 | MicrophoneGate | マイクを開けられる唯一の場所。モードを直接見て、聞かないモード中は開かない（C2-4） |
 | 部品 | ModeController | 通常・聞かない・話せないの状態と優先順位（C3-1） |
 | 部品 | AlarmRinger（名前は案） | アプリに入れた機械音を、アラーム用の音量で鳴らす・止める。音が「なし」ならバイブだけにする。鳴っている間は専用の常駐サービスで動く。鳴っているかの状態を持つ（C2-5） |
-| 部品 | ExactAlarmScheduler / TimetableCalculator | 正確な時刻に起こす。時間割と例外日から次の時刻を計算する（C3-2、C3-3） |
+| 部品 | WakeScheduler / TimetableCalculator | 正確な時刻に起こす。時間割と例外日から次の時刻を計算する（C3-2、C3-3） |
 | 部品 | AstrNotifier / NetworkMonitor | ASTR 自身の通知と、ネットの接続状態（C5-4、C3-7） |
 | データ | ConversationRepository | 会話の議事録 |
 | データ | MemoryRepository | ユーザー情報、日記、その更新履歴 |
@@ -402,8 +402,8 @@ flowchart TD
 | 機能と窓口係 | 使う部品 | 使うデータ |
 | --- | --- | --- |
 | 窓口係（TwinFrontDesk） | SpeechOutput、MicrophoneGate（SpeechToText 経由）、ModeController（見るだけ） | ConversationRepository、SettingsRepository（秒数などの設定の値） |
-| QuietModeFeature | ModeController、ExactAlarmScheduler、TimetableCalculator | TimetableRepository |
-| AlarmFeature | AlarmRinger（止める、状態を見る）、ExactAlarmScheduler、TimetableCalculator、AstrNotifier | TimetableRepository |
+| QuietModeFeature | ModeController、WakeScheduler、TimetableCalculator | TimetableRepository |
+| AlarmFeature | AlarmRinger（止める、状態を見る）、WakeScheduler、TimetableCalculator、AstrNotifier | TimetableRepository |
 | MemoryFeature | なし | MemoryRepository、ConversationRepository |
 | TwinProfileFeature | LlmClient（API キーの確認だけ） | SettingsRepository |
 
