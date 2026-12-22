@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 双子の設定の機能（F2-7、F2-8 のうち基本の会話で使う部分）。
+ * 双子の設定の機能（UC2-7、UC2-8 のうち基本の会話で使う部分）。
  *
  * API キーを確かめてから保存する、消す、目安額とドル円レートを変える。
  * 状態には API キーの末尾 4 文字だけを持ち、API キーそのものは持たない。
