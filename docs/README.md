@@ -4,15 +4,17 @@
 
 ## 決まったこと（design）
 
-上の 5 つは、決める順に並べています。
+上の 5 つは、決める順に並べています。台帳は、ユースケース、機能、コア部品をつなぐ表です。
 
 | 名前 | ファイル | 中身 |
 | --- | --- | --- |
 | 構想のマインドマップ | [concept-mindmap.md](design/concept-mindmap.md) | 何を目指し、何をしないか |
 | ユーザーシナリオ | [user-scenarios.md](design/user-scenarios.md) | 一日の中でどう使うか |
-| ユースケース一覧 | [usecases.md](design/usecases.md) | 利用者ができること（UC2-7 など）と部品の番号、作る時期 |
-| 機能一覧 | [features.md](design/features.md) | リモコンのボタン（F-001 など）の一覧。まだ 1 件だけ |
+| ユースケース一覧 | [usecases.md](design/usecases.md) | 利用者ができること（UC2-7 など）と、作る時期 |
+| 機能一覧 | [features.md](design/features.md) | リモコンのボタン（F-001 など）だけの一覧。まだ 1 件だけ |
 | 全体の設計 | [architecture.md](design/architecture.md) | アプリ全体の仕組みと処理の流れ |
+| 台帳 | [ledger.md](design/ledger.md) | どのユースケースに、どの機能とコア部品が要るか |
+| コア部品一覧 | [core-parts.md](design/core-parts.md) | 機能を支える部品（C1-5 など）と、作る時期 |
 | 汎用アーキテクチャ | [architecture-base.md](design/architecture-base.md) | 土台のクラスとファイルの置き場所 |
 | 声かけの制約 | [voice-wake-constraints.md](design/voice-wake-constraints.md) | 声で起動するときの Android の制約 |
 
