@@ -81,4 +81,35 @@ class AiToolboxTest {
     }
 
     // endregion
+
+    // region タイマー
+
+    /**
+     * 番号：TEST-TIMER-08
+     * 確かめること：AI の道具の値が正しくボタンに渡り、結果が言葉で返ること。
+     * 成功の条件：かけると鳴る時刻が返り、動いているタイマーが今の様子に出る。番号なしは鳴っているものだけを止める。
+     */
+    @Test
+    fun timers_startStopAndSituation() = runTest {
+        val x = RemoteFixture()
+        assertEquals(null, x.toolbox.situation())
+        val text = x.use("start_timer", """{"seconds": 180, "label": "パスタ"}""")
+        assertTrue(text, "9:03:00" in text)
+        assertEquals(
+            "動いているタイマー：\n番号 1、パスタ、12/23 9:03:00 に鳴る",
+            x.toolbox.situation()
+        )
+        val nothing = x.use("stop_timer", "{}")
+        assertTrue(nothing, "鳴っているタイマーがない" in nothing)
+        assertEquals("止めた", x.use("stop_timer", """{"id": 1}"""))
+        assertEquals(null, x.toolbox.situation())
+
+        val bad = listOf("start_timer" to "{}", "stop_timer" to """{"id": "パスタ"}""")
+        bad.forEach { (name, input) ->
+            assertTrue(x.use(name, input).startsWith("値がおかしい"))
+        }
+        assertTrue("長さがおかしい" in x.use("start_timer", """{"seconds": 0}"""))
+    }
+
+    // endregion
 }

@@ -1,5 +1,6 @@
 package io.github.koyatofu.astr.ui.conversation
 
+import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.voice.Heard
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
@@ -20,6 +21,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +50,7 @@ class ConversationViewModelTest {
             remotes.user,
             remotes.profile,
             remotes.quiet,
+            remotes.alarms,
             f.gate,
             f.conversations,
             f.desk,
@@ -232,6 +236,45 @@ class ConversationViewModelTest {
         assertEquals(Notice.QUIET, x.ui.desk.notice)
         assertEquals(Activity.IDLE, x.ui.desk.activity)
         assertEquals(0, x.remotes.pressed("quiet.release"))
+    }
+
+    // endregion
+
+    // region タイマー
+
+    /**
+     * 番号：TEST-TIMER-09
+     * 確かめること：会話の画面に、残り時間、鳴っている印、権限の案内が出ること。
+     * 成功の条件：残り時間が進み、時刻が来ると鳴っている印になり、止めると消える。
+     */
+    @Test
+    fun timers_areShown() = screenTest { x ->
+        val ai = x.remotes.toolbox
+        x.remotes.quietParts.waker.exact = false
+        val start = LlmEvent.ToolCall("1", "start_timer", buildJsonObject { put("seconds", 65) })
+        ai.run(start)
+        runCurrent()
+        assertTrue(x.ui.needsExactAlarm)
+        x.remotes.quietParts.waker.exact = true
+        ai.run(start)
+        runCurrent()
+        assertFalse(x.ui.needsExactAlarm)
+        assertEquals(listOf("01:05"), x.ui.timers.map { it.remaining })
+
+        x.f.clock.advance(5.seconds)
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        assertEquals(listOf("01:00"), x.ui.timers.map { it.remaining })
+
+        x.f.clock.advance(60.seconds)
+        x.remotes.timerParts.ringer.ring()
+        x.events.syncTimers()
+        runCurrent()
+        assertEquals(listOf(null), x.ui.timers.map { it.remaining })
+        x.vm.onStopTimer(x.ui.timers.single().id)
+        runCurrent()
+        assertTrue(x.ui.timers.isEmpty())
+        assertFalse(x.remotes.timerParts.ringer.state.value)
     }
 
     // endregion

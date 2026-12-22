@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.koyatofu.astr.ApplicationScope
 import io.github.koyatofu.astr.arch.caller.StateWatcher
 import io.github.koyatofu.astr.arch.remote.Receipt
+import io.github.koyatofu.astr.core.alarm.AlarmRinger
 import io.github.koyatofu.astr.core.mode.ModeController
 import io.github.koyatofu.astr.core.usage.MonthlyUsage
 import io.github.koyatofu.astr.core.usage.UsageMeter
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
@@ -37,6 +39,7 @@ class EventWatcher @Inject constructor(
     private val timetables: TimetableRepository,
     private val quiet: QuietModeFeature,
     private val mode: ModeController,
+    private val ringer: AlarmRinger,
     private val clock: Clock
 ) : StateWatcher<EventRemote>(remote, scope, { Log.w("EventWatcher", "見張りの中で失敗した", it) }) {
 
@@ -46,6 +49,7 @@ class EventWatcher @Inject constructor(
     override fun start() {
         watchBudget()
         watchQuietMode()
+        watchTimers()
     }
 
     /** 画面が前に出るたびに呼ぶ。 */
@@ -63,6 +67,16 @@ class EventWatcher @Inject constructor(
             }
         }
         watch(due) { if (it != null) syncQuietMode(timetableEdited = false) }
+    }
+
+    // 動き出したとき、画面が前に出たとき、音が止まったときに合わせ直す。うまくいくまで 30 秒ごとに押し直す
+    private fun watchTimers() {
+        watch(screens) { syncTimers() }
+        watch(ringer.state.drop(1)) { ringing -> if (!ringing) syncTimers() }
+    }
+
+    private suspend fun syncTimers() {
+        while (remote.syncTimers() !is Receipt.Done) delay(CLOCK_CHECK)
     }
 
     private fun quietCheckDue(): Boolean {

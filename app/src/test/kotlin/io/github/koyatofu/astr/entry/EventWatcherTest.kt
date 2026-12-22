@@ -183,4 +183,37 @@ class EventWatcherTest {
     }
 
     // endregion
+
+    // region タイマーを合わせる
+
+    /**
+     * 番号：TEST-TIMER-14
+     * 確かめること：動き出したときと、音が止まったときに合わせ、失敗したら押し直すこと。
+     * 成功の条件：動き出すと残っていたタイマーを頼み直し、5 分鳴って止まったものは通知になって消える。
+     */
+    @Test
+    fun timers_areSyncedOnStartAndRingEnd() = runTest {
+        val timers = x.timerParts
+        timers.saved.add("パスタ", at("09:03")).getOrThrow()
+        timers.saved.failReads = true
+        x.watcher(backgroundScope).start()
+        runCurrent()
+        assertTrue(x.alarms.state.timers.isEmpty())
+        timers.saved.failReads = false
+        advanceTimeBy(31.seconds)
+        assertEquals(mapOf(1L to at("09:03")), x.quietParts.waker.timers.toMap())
+
+        clock.now = at("09:03")
+        timers.ringer.ring()
+        x.events.syncTimers()
+        assertTrue(x.alarms.state.timers.single().ringing)
+        runCurrent()
+        clock.now = at("09:08")
+        timers.ringer.stop()
+        runCurrent()
+        assertTrue(x.alarms.state.timers.isEmpty())
+        assertEquals(listOf(1L), timers.notifier.missed)
+    }
+
+    // endregion
 }

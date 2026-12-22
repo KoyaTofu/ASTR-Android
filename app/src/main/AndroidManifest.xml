@@ -18,6 +18,13 @@
     <!-- スマホを起動し直した後に、聞かないモードと通知を合わせ直すため -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- タイマーを、頼んだ時刻ちょうどに鳴らすため -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- タイマーの音と一緒に、バイブを鳴らすため -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 画面を閉じていても、止めるまで鳴らし続けるため -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+
     <!-- 音声認識も読み上げも別のアプリが行うので、見つけられるようにする -->
     <queries>
         <intent>
@@ -58,6 +65,17 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <service
+            android:name=".entry.RingService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted" />
+
+        <receiver
+            android:name=".entry.TimerReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".entry.RingActionReceiver"
+            android:exported="false" />
         <receiver
             android:name=".entry.WakeReceiver"
             android:exported="false" />
@@ -72,6 +90,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

@@ -94,7 +94,8 @@ class TwinAgent @Inject constructor(
             session,
             history,
             inVoice,
-            toolbox.tools
+            toolbox.tools,
+            toolbox.situation()
         )
         var spoke = false
         repeat(MAX_ROUNDS) {

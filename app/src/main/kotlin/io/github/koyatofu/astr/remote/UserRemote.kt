@@ -42,6 +42,9 @@ class UserRemote @Inject constructor(
     suspend fun dismissBudgetNotice(): Receipt<Unit> =
         press("profile.dismiss_budget_notice") { profile.dismissBudgetNotice(it) }
 
+    suspend fun stopTimer(id: Long): Receipt<Unit> =
+        press("timer.stop", id) { alarms.stopTimer(it, id) }
+
     /** [until] が null なら、解除するまで。 */
     suspend fun startQuietMode(until: Instant?): Receipt<Unit> =
         press("quiet.start", until) { quiet.start(it, until) }

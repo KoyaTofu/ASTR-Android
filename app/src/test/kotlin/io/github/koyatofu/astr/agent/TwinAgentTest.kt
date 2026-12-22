@@ -1,5 +1,7 @@
 package io.github.koyatofu.astr.agent
 
+import io.github.koyatofu.astr.arch.remote.Call
+import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.core.ai.FakeLlmClient
 import io.github.koyatofu.astr.core.ai.FallbackLines
 import io.github.koyatofu.astr.core.ai.LlmEvent
@@ -43,6 +45,7 @@ class TwinAgentTest {
         val f = DeskFixture(scope)
         val llm = FakeLlmClient()
         val usage = FakeUsageRepository()
+        val remotes = RemoteFixture(f.clock, f.settings, llm, f.mode)
         val agent = TwinAgent(
             f.desk,
             llm,
@@ -50,7 +53,7 @@ class TwinAgentTest {
             f.conversations,
             f.settings,
             UsageMeter(usage, f.settings, f.clock) { f.zone },
-            RemoteFixture(f.clock, f.settings, llm, f.mode).toolbox,
+            remotes.toolbox,
             scope
         )
     }
@@ -270,6 +273,30 @@ class TwinAgentTest {
         x.f.desk.send("三十一回目")
         runCurrent()
         assertEquals("要約", x.f.conversations.sessions.value.single().summary)
+    }
+
+    // endregion
+
+    // region 今の様子
+
+    /**
+     * 番号：TEST-TIMER-08
+     * 確かめること：動いているタイマーが、毎回 AI に伝わること。
+     * 成功の条件：タイマーをかけた後の頼みに、番号と名前が入る。かける道具も渡している。
+     */
+    @Test
+    fun runningTimers_areSentToAi() = agentTest { x ->
+        x.remotes.alarms.startTimer(
+            Call(Caller.Ai, "test", null, x.f.clock.now(), null),
+            3.minutes,
+            "パスタ"
+        )
+        x.llm.replies += says("あと 3 分。")
+        x.f.desk.send("あと何分？")
+        runCurrent()
+        val request = x.llm.requests.single()
+        assertTrue("番号 1、パスタ" in request.system.last().text)
+        assertTrue(request.tools.any { it.name == "start_timer" })
     }
 
     // endregion

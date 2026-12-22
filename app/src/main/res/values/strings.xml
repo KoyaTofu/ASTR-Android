@@ -44,6 +44,14 @@
     <string name="notify_quiet_title">聞かないモード中</string>
     <string name="notify_quiet_until_released">解除するまで聞かないよ</string>
     <string name="notify_quiet_until">%1$s まで聞かないよ</string>
+    <string name="timer_no_label">タイマー</string>
+    <string name="timer_time_up">時間だよ</string>
+    <string name="timer_stop">止める</string>
+    <string name="timer_cancel">やめる</string>
+    <string name="timer_needs_permission">アラームとリマインダーを許可すると、タイマーを使えるよ</string>
+    <string name="notify_timer_channel">タイマー</string>
+    <string name="notify_timer_ringing">時間だよ</string>
+    <string name="notify_timer_missed">%1$s（%2$s）の時間が過ぎたよ</string>
     <string name="timetable_title">時間割</string>
     <string name="timetable_note">聞かない時間になると、自動で聞かないモードになるよ。終わっても、「話す」か「解除」を押すまで聞かないよ。</string>
     <string name="timetable_empty">まだ予定がないよ</string>

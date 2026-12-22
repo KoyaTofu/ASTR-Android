@@ -35,9 +35,9 @@
 | F-019 | 時間割の予定を消す | `AlarmFeature` | [聞かないモードと時間割](../specs/quiet-timetable.md) | 作成済み |
 | F-020 | 例外日を足す | `AlarmFeature` | [聞かないモードと時間割](../specs/quiet-timetable.md) | 作成済み |
 | F-021 | 例外日を消す | `AlarmFeature` | [聞かないモードと時間割](../specs/quiet-timetable.md) | 作成済み |
-| F-022 | タイマーをかける | `AlarmFeature` | [タイマー](../specs/timer.md) | 未着手 |
-| F-023 | タイマーを止める | `AlarmFeature` | [タイマー](../specs/timer.md) | 未着手 |
-| F-024 | タイマーを今の時刻に合わせる | `AlarmFeature` | [タイマー](../specs/timer.md) | 未着手 |
+| F-022 | タイマーをかける | `AlarmFeature` | [タイマー](../specs/timer.md) | 作成済み |
+| F-023 | タイマーを止める | `AlarmFeature` | [タイマー](../specs/timer.md) | 作成済み |
+| F-024 | タイマーを今の時刻に合わせる | `AlarmFeature` | [タイマー](../specs/timer.md) | 作成済み |
 | F-025 | 記憶を足す | `MemoryFeature` | 未着手 | 未着手 |
 | F-026 | 記憶を直す | `MemoryFeature` | 未着手 | 未着手 |
 | F-027 | 記憶を消す | `MemoryFeature` | 未着手 | 未着手 |

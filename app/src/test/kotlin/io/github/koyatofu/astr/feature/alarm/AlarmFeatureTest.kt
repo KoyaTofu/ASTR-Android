@@ -4,11 +4,9 @@ import io.github.koyatofu.astr.arch.FakeClock
 import io.github.koyatofu.astr.arch.remote.Call
 import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
-import io.github.koyatofu.astr.core.time.TimetableCalculator
 import io.github.koyatofu.astr.data.timetable.EntryKind
 import io.github.koyatofu.astr.data.timetable.FakeTimetableRepository
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.DAY
-import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.ZONE
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.at
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.quietEntry
 import kotlinx.coroutines.test.runTest
@@ -19,7 +17,7 @@ import org.junit.Test
 class AlarmFeatureTest {
     private val clock = FakeClock(at("06:00"))
     private val timetables = FakeTimetableRepository()
-    private val feature = AlarmFeature(timetables, TimetableCalculator { ZONE }, clock)
+    private val feature = TimerFixture(clock, timetables).feature
     private val table get() = timetables.saved.value
     private val call get() = Call(Caller.User, "test", null, clock.now(), null)
     private val done = Receipt.Done(Unit)
