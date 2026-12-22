@@ -1,5 +1,6 @@
 package io.github.koyatofu.astr.ui.conversation
 
+import io.github.koyatofu.astr.data.conversation.EarlierMessage
 import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
@@ -7,11 +8,14 @@ import io.github.koyatofu.astr.data.settings.TwinProfile
 import io.github.koyatofu.astr.feature.memory.PendingForget
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.frontdesk.FrontDeskState
+import java.time.LocalDate
 
 /** 会話の画面の状態。 */
 data class ConversationUiState(
     val desk: FrontDeskState = FrontDeskState(),
     val messages: List<Message> = emptyList(),
+    /** 今日より前のやりとり。見せるだけで、押せるものは付けない。 */
+    val earlier: List<EarlierMessage> = emptyList(),
     /** 名前と象徴を出すための、双子の設定。 */
     val twin: TwinProfile = TwinProfile(),
     /** マイクが開いている。 */
@@ -49,6 +53,39 @@ data class ConversationUiState(
                 canRetry = last && message.status == MessageStatus.FAILED && desk.waiting == null
             )
         }
+    }
+
+    /** 画面に並べるもの。前のやりとりがあるときだけ、日の変わり目を入れる。 */
+    val rows: List<ChatRow> = buildList {
+        earlier.filter { it.message.status != MessageStatus.PENDING }
+            // 時計を戻すと同じ日付の会話が 2 つできるので、日付ではまとめない
+            .groupBy { it.message.sessionId }
+            .forEach { (session, talks) ->
+                add(ChatRow.Day(talks.first().sessionDate, session))
+                talks.forEach { (row) ->
+                    add(ChatRow.Talk(Bubble(row.id, row.speaker, row.text, canRetry = false)))
+                }
+            }
+        if (isNotEmpty()) add(ChatRow.TODAY)
+        bubbles.forEach { add(ChatRow.Talk(it)) }
+    }
+}
+
+/** 会話の並びの 1 行。[key] は、並びの中で重ならない。 */
+sealed interface ChatRow {
+    val key: String
+
+    /** 会話の日の変わり目。[date] が null なら、今日の始まり。[sessionId] は、そこから始まる会話。 */
+    data class Day(val date: LocalDate?, val sessionId: Long?) : ChatRow {
+        override val key = "day:$sessionId"
+    }
+
+    data class Talk(val bubble: Bubble) : ChatRow {
+        override val key = "talk:${bubble.id}"
+    }
+
+    companion object {
+        val TODAY = Day(null, null)
     }
 }
 

@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.remote
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.ai.LlmTool
+import io.github.koyatofu.astr.core.time.nextAfter
 import io.github.koyatofu.astr.core.time.toClockText
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
@@ -18,7 +19,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
-import kotlin.time.toKotlinInstant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -128,9 +128,7 @@ class AiToolbox @Inject constructor(
             } catch (_: DateTimeException) {
                 throw BadValue("until は 24 時間の「時:分」にする")
             }
-            val today = now.toJavaInstant().atZone(zone.get()).with(time)
-            val next = if (today.toInstant() > now.toJavaInstant()) today else today.plusDays(1)
-            return next.toInstant().toKotlinInstant()
+            return time.nextAfter(now, zone.get())
         }
         val minutes = input.value("minutes") ?: return null
         val length = minutes.intOrNull?.takeIf { it in 1..MAX_MINUTES }

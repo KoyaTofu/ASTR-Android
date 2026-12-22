@@ -3,6 +3,10 @@ package io.github.koyatofu.astr.ui.conversation
 import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.voice.Heard
 import io.github.koyatofu.astr.data.conversation.FailureCause
+import io.github.koyatofu.astr.data.conversation.InputKind
+import io.github.koyatofu.astr.data.conversation.MessageStatus
+import io.github.koyatofu.astr.data.conversation.NewMessage
+import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.memory.MemoryCategory
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.frontdesk.Activity
@@ -10,8 +14,12 @@ import io.github.koyatofu.astr.frontdesk.DeskFixture
 import io.github.koyatofu.astr.frontdesk.Notice
 import io.github.koyatofu.astr.remote.RemoteFixture
 import java.time.YearMonth
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -238,6 +246,51 @@ class ConversationViewModelTest {
 
     // endregion
 
+    // region 前のやりとり
+
+    /**
+     * 番号：TEST-CONV-72
+     * 確かめること：前のやりとりが今日の会話の上に並び、日の変わり目に日付が付くこと。
+     * 成功の条件：10 往復だけ出る。返事待ちの行と「もう一度送る」は出ない。前のやりとりがなければ、日付も出ない。
+     */
+    @Test
+    fun earlierTalks_areShownAboveToday() = runTest(main) {
+        val x = Fixture(backgroundScope)
+        x.f.saveKey()
+        x.vm.onStart()
+        runCurrent()
+        assertTrue(x.ui.rows.isEmpty())
+        val first = checkNotNull(x.ui.desk.sessionId)
+        suspend fun add(text: String, speaker: Speaker, status: MessageStatus) =
+            x.f.conversations.addMessage(
+                NewMessage(first, x.f.clock.now(), speaker, InputKind.TEXT, text, status)
+            )
+        (1..11).forEach { add("発言 $it", Speaker.USER, MessageStatus.OK) }
+        add("失敗した返事", Speaker.AI, MessageStatus.FAILED)
+        add("", Speaker.AI, MessageStatus.PENDING)
+        runCurrent()
+        assertTrue(x.ui.rows.none { it is ChatRow.Day })
+
+        val date = x.f.conversations.sessions.value.single().sessionDate
+        x.f.clock.advance(1.days)
+        x.vm.onStart()
+        runCurrent()
+        val talks = (2..11).map { "発言 $it" } + "失敗した返事"
+        assertEquals(listOf(date, null), x.ui.rows.filterIsInstance<ChatRow.Day>().map { it.date })
+        assertEquals(ChatRow.TODAY, x.ui.rows.last())
+        val shown = x.ui.rows.filterIsInstance<ChatRow.Talk>().map { it.bubble }
+        assertEquals(talks, shown.map { it.text })
+        assertTrue(shown.none { it.canRetry })
+
+        x.vm.onSend("今日の発言")
+        runCurrent()
+        val today = x.ui.rows.dropWhile { it != ChatRow.TODAY }.drop(1)
+        assertEquals("今日の発言", (today.first() as ChatRow.Talk).bubble.text)
+        assertEquals(x.ui.rows.size, x.ui.rows.map { it.key }.toSet().size)
+    }
+
+    // endregion
+
     // region 聞かないモード
 
     /**
@@ -249,7 +302,7 @@ class ConversationViewModelTest {
     fun startVoice_releasesQuietMode() = screenTest { x ->
         x.f.saveKey()
         x.events.syncQuietMode()
-        x.vm.onStartQuiet(30.minutes)
+        x.vm.onStartQuiet(QuietLength.For(30.minutes))
         runCurrent()
         assertTrue(checkNotNull(x.ui.quiet).releasable)
         assertNotNull(x.ui.quiet?.until)
@@ -259,13 +312,42 @@ class ConversationViewModelTest {
         assertNull(x.ui.quiet)
         assertEquals(Activity.LISTENING, x.ui.desk.activity)
 
-        x.vm.onStartQuiet(null)
+        x.vm.onStartQuiet(QuietLength.Forever)
         runCurrent()
         assertEquals(Activity.IDLE, x.ui.desk.activity)
         assertEquals(QuietBanner(null, releasable = true), x.ui.quiet)
         x.vm.onReleaseQuiet()
         runCurrent()
         assertNull(x.ui.quiet)
+    }
+
+    /**
+     * 番号：TEST-QUIET-19
+     * 確かめること：「ずっと」「何分間」「何時まで」が、それぞれ正しい終わる時刻で始まること。
+     * 成功の条件：何分間は今からの長さ、何時までは次に来るその時刻。今と同じか過ぎた時刻は、明日になる。
+     */
+    @Test
+    fun startQuiet_threeWays() = screenTest { x ->
+        x.events.syncQuietMode()
+        val now = x.f.clock.now()
+        val local = now.toJavaInstant().atZone(x.f.zone)
+        fun start(length: QuietLength): Instant? {
+            x.vm.onStartQuiet(length)
+            runCurrent()
+            assertNotNull(x.ui.quiet)
+            val until = x.remotes.quiet.state.until
+            x.vm.onReleaseQuiet()
+            runCurrent()
+            assertNull(x.ui.quiet)
+            return until
+        }
+
+        assertNull(start(QuietLength.Forever))
+        assertEquals(now + 140.minutes, start(QuietLength.For(2.hours + 20.minutes)))
+        val time = local.toLocalTime()
+        assertEquals(now + 1.minutes, start(QuietLength.Until(time.plusMinutes(1))))
+        assertEquals(now + 1.days, start(QuietLength.Until(time)))
+        assertEquals(now + 1.days - 1.minutes, start(QuietLength.Until(time.minusMinutes(1))))
     }
 
     /**

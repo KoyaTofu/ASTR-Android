@@ -26,6 +26,11 @@ internal class OfflineFirstConversationRepository @Inject constructor(
     override fun observeMessages(sessionId: Long): Flow<List<Message>> =
         dao.observeMessages(sessionId).map { rows -> rows.map { it.toReadable() } }
 
+    override fun observeEarlierMessages(sessionId: Long, turns: Int): Flow<List<EarlierMessage>> =
+        dao.observeEarlierMessages(sessionId, turns).map { rows ->
+            rows.map { EarlierMessage(it.message.toReadable(), it.sessionDate) }
+        }
+
     override suspend fun addMessage(message: NewMessage): Result<Long> = dataCatching {
         dao.insertMessage(
             MessageEntity(

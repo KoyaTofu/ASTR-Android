@@ -18,6 +18,13 @@ interface ConversationRepository : Repository {
     /** 会話セッションの議事録を、時刻の順に流す。 */
     fun observeMessages(sessionId: Long): Flow<List<Message>>
 
+    /**
+     * [sessionId] のほかの会話セッションの議事録を、新しいほうから [turns] 往復だけ、時刻の順に流す。
+     *
+     * 往復は、利用者の発言の数で数える。足りなければ、あるだけ流す。
+     */
+    fun observeEarlierMessages(sessionId: Long, turns: Int): Flow<List<EarlierMessage>>
+
     /** 議事録に 1 行足し、その行の番号を返す。 */
     suspend fun addMessage(message: NewMessage): Result<Long>
 

@@ -1,6 +1,8 @@
 package io.github.koyatofu.astr.data.conversation
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
@@ -61,6 +63,24 @@ internal abstract class ConversationDao {
 
     @Query("SELECT * FROM messages WHERE session_id = :sessionId ORDER BY created_at, id")
     abstract fun observeMessages(sessionId: Long): Flow<List<MessageEntity>>
+
+    /** 新しいほうから [turns] 個目の発言から後の行。発言が足りなければ、初めから。`'USER'` は [Speaker] の名前。 */
+    @Query(
+        """
+        SELECT m.*, s.session_date AS earlier_date
+        FROM messages m JOIN chat_sessions s ON s.id = m.session_id
+        WHERE m.session_id != :sessionId AND m.id >= COALESCE(
+            (
+                SELECT id FROM messages
+                WHERE session_id != :sessionId AND speaker = 'USER'
+                ORDER BY id DESC LIMIT 1 OFFSET :turns - 1
+            ),
+            0
+        )
+        ORDER BY m.id
+        """
+    )
+    abstract fun observeEarlierMessages(sessionId: Long, turns: Int): Flow<List<EarlierRow>>
 
     /** `'PENDING'` は [MessageStatus.PENDING] の名前。 */
     @Query(
@@ -143,6 +163,12 @@ internal abstract class ConversationDao {
 /** 暗号の文字列の頭の形。TextCipher と合わせる。 */
 private const val ENCRYPTED =
     "'v1:[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]:*'"
+
+/** 議事録の行と、その会話の会話日付。 */
+internal data class EarlierRow(
+    @Embedded val message: MessageEntity,
+    @ColumnInfo(name = "earlier_date") val sessionDate: LocalDate
+)
 
 /** 暗号になっていない文章の 1 件。 */
 internal data class PlainText(val id: Long, val text: String)

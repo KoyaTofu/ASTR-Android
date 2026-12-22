@@ -41,6 +41,16 @@ class FakeConversationRepository : ConversationRepository {
     override fun observeMessages(sessionId: Long): Flow<List<Message>> =
         messages.map { list -> list.filter { it.sessionId == sessionId } }
 
+    override fun observeEarlierMessages(sessionId: Long, turns: Int): Flow<List<EarlierMessage>> =
+        combine(sessions, messages) { sessions, messages ->
+            val rows = messages.filter { it.sessionId != sessionId }
+            val first = rows.filter { it.speaker == Speaker.USER }.takeLast(turns)
+                .takeIf { it.size == turns }?.first()?.id ?: 0
+            rows.filter { it.id >= first }.map { row ->
+                EarlierMessage(row, sessions.first { it.id == row.sessionId }.sessionDate)
+            }
+        }
+
     override suspend fun addMessage(message: NewMessage): Result<Long> = write {
         val id = messages.value.size + 1L
         messages.value += Message(
