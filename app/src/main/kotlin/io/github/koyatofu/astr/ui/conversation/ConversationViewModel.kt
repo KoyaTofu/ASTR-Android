@@ -9,24 +9,30 @@ import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.core.time.toClockText
 import io.github.koyatofu.astr.core.voice.MicrophoneGate
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
+import io.github.koyatofu.astr.feature.alarm.AlarmFeature
+import io.github.koyatofu.astr.feature.alarm.Timer
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietState
 import io.github.koyatofu.astr.frontdesk.TwinFrontDesk
 import io.github.koyatofu.astr.remote.UserRemote
 import java.time.ZoneId
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Provider
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -45,6 +51,7 @@ class ConversationViewModel @Inject constructor(
     remote: UserRemote,
     profile: TwinProfileFeature,
     private val quiet: QuietModeFeature,
+    alarms: AlarmFeature,
     gate: MicrophoneGate,
     conversations: ConversationRepository,
     private val desk: TwinFrontDesk,
@@ -79,6 +86,26 @@ class ConversationViewModel @Inject constructor(
         quiet.changes
             .onEach { change -> _uiState.update { it.copy(quiet = change.state.toBanner()) } }
             .launchIn(viewModelScope)
+        alarms.changes
+            .flatMapLatest { change ->
+                flow {
+                    while (true) {
+                        emit(change.state)
+                        // 残り時間を進める。動いているものがなければ、次に変わるまで待つ
+                        if (change.state.timers.all { it.ringing }) break
+                        delay(1.seconds)
+                    }
+                }
+            }
+            .onEach { state ->
+                _uiState.update {
+                    it.copy(
+                        timers = state.timers.map { timer -> timer.toRow() },
+                        needsExactAlarm = state.needsExactAlarm
+                    )
+                }
+            }
+            .launchIn(viewModelScope)
         press({ loadProfile() })
     }
 
@@ -97,6 +124,8 @@ class ConversationViewModel @Inject constructor(
     /** [length] が null なら、解除するまで。 */
     fun onStartQuiet(length: Duration?) =
         press({ startQuietMode(length?.let { clock.now() + it }) })
+
+    fun onStopTimer(id: Long) = press({ stopTimer(id) })
 
     fun onReleaseQuiet() = press({ releaseQuietMode() })
 
@@ -128,6 +157,15 @@ class ConversationViewModel @Inject constructor(
 
     /** 画面が入力欄を片付けたら呼ぶ。 */
     fun onInputCleared() = _uiState.update { it.copy(sentText = null) }
+
+    private fun Timer.toRow(): TimerRow {
+        val left = (dueAt - clock.now()).coerceAtLeast(Duration.ZERO)
+        val remaining = left.toComponents { hours, minutes, seconds, _ ->
+            val rest = "%02d:%02d".format(Locale.ROOT, minutes, seconds)
+            if (hours > 0) "$hours:$rest" else rest
+        }
+        return TimerRow(id, label, remaining.takeIf { !ringing })
+    }
 
     private fun QuietState.toBanner(): QuietBanner? {
         if (mode != AstrMode.QUIET) return null

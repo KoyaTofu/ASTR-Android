@@ -4,25 +4,31 @@ import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.ai.LlmTool
 import io.github.koyatofu.astr.core.time.toClockText
+import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import java.time.DateTimeException
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
@@ -34,15 +40,18 @@ import kotlinx.serialization.json.putJsonObject
 class AiToolbox @Inject constructor(
     private val remote: AiRemote,
     private val quiet: QuietModeFeature,
+    private val alarms: AlarmFeature,
     private val clock: Clock,
     private val zone: Provider<ZoneId>
 ) {
-    val tools: List<LlmTool> = listOf(START_QUIET_MODE)
+    val tools: List<LlmTool> = listOf(START_QUIET_MODE, START_TIMER, STOP_TIMER)
 
     /** 道具を使い、結果の言葉を返す。知らない道具や、値がおかしいときも、言葉で返す。 */
     suspend fun run(call: LlmEvent.ToolCall): String = try {
         when (call.name) {
             START_QUIET_MODE.name -> startQuietMode(call.input)
+            START_TIMER.name -> startTimer(call.input)
+            STOP_TIMER.name -> stopTimer(call.input)
             else -> "その道具はない: ${call.name}"
         }
     } catch (e: BadValue) {
@@ -71,6 +80,35 @@ class AiToolbox @Inject constructor(
         }
         return "聞かないモードにした。${until}聞かない。${note}この返事は声では出ず、文字で出る"
     }
+
+    private suspend fun startTimer(input: JsonObject): String {
+        val seconds = input.value("seconds")?.intOrNull
+            ?: throw BadValue("seconds は整数にする")
+        val receipt = remote.startTimer(seconds.seconds, input.value("label")?.contentOrNull)
+        if (receipt !is Receipt.Done) return receipt.reason()
+        val started = alarms.state.timers.maxByOrNull { it.id }
+        return "タイマーをかけた。鳴る時刻は ${started?.dueAt?.toClock()}"
+    }
+
+    private suspend fun stopTimer(input: JsonObject): String {
+        val id = input.value("id")?.let {
+            it.longOrNull ?: throw BadValue("id は、動いているタイマーの番号にする")
+        }
+        val receipt = remote.stopTimer(id)
+        return if (receipt is Receipt.Done) "止めた" else receipt.reason()
+    }
+
+    /** AI に毎回伝える、今の様子。何もなければ null。残り時間ではなく時刻で書き、毎回変わらないようにする。 */
+    fun situation(): String? {
+        val timers = alarms.state.timers.ifEmpty { return null }
+        return timers.joinToString("\n", prefix = "動いているタイマー：\n") {
+            val how = if (it.ringing) "鳴っている" else "${it.dueAt.toClock()} に鳴る"
+            "番号 ${it.id}、${it.label ?: "名前なし"}、$how"
+        }
+    }
+
+    private fun Instant.toClock(): String =
+        TIME_WITH_SECONDS.format(toJavaInstant().atZone(zone.get()))
 
     /** 終わる時刻。両方来たら時刻を使い、どちらもなければ、解除するまで（null）。 */
     private fun quietEnd(input: JsonObject): Instant? {
@@ -109,6 +147,7 @@ class AiToolbox @Inject constructor(
     private companion object {
         const val MAX_MINUTES = 24 * 60
         const val TIME_LENGTH = 5
+        val TIME_WITH_SECONDS: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d H:mm:ss")
         val START_QUIET_MODE = LlmTool(
             name = "start_quiet_mode",
             description = "聞かないモードを始める。マイクを閉じ、声も出さなくなる。" +
@@ -125,6 +164,39 @@ class AiToolbox @Inject constructor(
                     putJsonObject("until") {
                         put("type", "string")
                         put("description", "何時までか。24 時間の「時:分」。例の形は HH:mm")
+                    }
+                }
+            }
+        )
+        val START_TIMER = LlmTool(
+            name = "start_timer",
+            description = "タイマーをかける。「3 分計って」「10 分たったら教えて」などと頼まれたときに使う。" +
+                "時間が来ると、機械音で知らせる。何時に鳴らすかを決めるアラームではない。",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("seconds") {
+                        put("type", "integer")
+                        put("description", "長さ（秒）。1〜86400")
+                    }
+                    putJsonObject("label") {
+                        put("type", "string")
+                        put("description", "何のタイマーか。20 字まで。言われなければ渡さない")
+                    }
+                }
+                putJsonArray("required") { add("seconds") }
+            }
+        )
+        val STOP_TIMER = LlmTool(
+            name = "stop_timer",
+            description = "タイマーを止めるか、やめる。id を渡さなければ、鳴っているものだけを全部止める。" +
+                "まだ鳴っていないものをやめるときは、id を渡す。どれか分からなければ、先に聞く。",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("id") {
+                        put("type", "integer")
+                        put("description", "動いているタイマーの番号")
                     }
                 }
             }

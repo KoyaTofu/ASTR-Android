@@ -34,6 +34,7 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
      *
      * [history] は会話セッションの議事録で、最後の行が今の発言。
      * 要約済みの行、返事待ちの行、失敗した返事は送らない。
+     * [situation] は、動いているタイマーなどの今の様子。
      * 発言の頭に、発言した時刻を付ける。今の時刻を指示に入れると、毎回キャッシュが外れるため。
      */
     fun conversationRequest(
@@ -41,13 +42,16 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
         session: ChatSession,
         history: List<Message>,
         inVoice: Boolean,
-        tools: List<LlmTool> = emptyList()
+        tools: List<LlmTool> = emptyList(),
+        situation: String? = null
     ): LlmRequest = LlmRequest(
         model = settings.model,
         system = listOfNotNull(
             PromptBlock(INSTRUCTION, cached = true),
             session.summary?.let { PromptBlock("$SUMMARY_HEADER\n$it", cached = true) },
-            PromptBlock(if (inVoice) VOICE_MODE else TEXT_MODE)
+            PromptBlock(
+                listOfNotNull(if (inVoice) VOICE_MODE else TEXT_MODE, situation).joinToString("\n")
+            )
         ),
         messages = unsummarized(session, history)
             .filter { it.isSendable() }

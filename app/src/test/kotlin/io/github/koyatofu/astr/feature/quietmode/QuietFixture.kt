@@ -23,6 +23,27 @@ class FakeWakeScheduler : WakeScheduler {
     override fun wakeQuietAt(at: Instant?) {
         quietAt = at
     }
+
+    var exact = true
+    var failTimers = false
+    val timers = mutableMapOf<Long, Instant>()
+    var timerSyncAt: Instant? = null
+
+    override fun canWakeExactly() = exact
+
+    override fun wakeTimerAt(id: Long, at: Instant): Result<Unit> {
+        if (failTimers) return Result.failure(IllegalStateException("頼めない"))
+        timers[id] = at
+        return Result.success(Unit)
+    }
+
+    override fun cancelTimer(id: Long) {
+        timers -= id
+    }
+
+    override fun wakeTimerSyncAt(at: Instant) {
+        timerSyncAt = at
+    }
 }
 
 /** 出ている通知を覚えておく。 */

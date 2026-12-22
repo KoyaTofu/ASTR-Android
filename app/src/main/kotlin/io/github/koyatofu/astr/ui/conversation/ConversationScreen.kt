@@ -1,11 +1,13 @@
 package io.github.koyatofu.astr.ui.conversation
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,6 +95,7 @@ fun ConversationRoute(
             onOpenTimetable = onOpenTimetable,
             onStartQuiet = viewModel::onStartQuiet,
             onReleaseQuiet = viewModel::onReleaseQuiet,
+            onStopTimer = viewModel::onStopTimer,
             onStartVoice = { startVoice(false) },
             onAllowMicrophone = { startVoice(true) },
             onStopSpeaking = viewModel::onStopSpeaking,
@@ -152,6 +155,7 @@ data class ConversationActions(
     val onOpenTimetable: () -> Unit = {},
     val onStartQuiet: (Duration?) -> Unit = {},
     val onReleaseQuiet: () -> Unit = {},
+    val onStopTimer: (Long) -> Unit = {},
     val onStartVoice: () -> Unit = {},
     val onAllowMicrophone: () -> Unit = {},
     val onStopSpeaking: () -> Unit = {},
@@ -174,6 +178,7 @@ fun ConversationScreen(
         Column(modifier = Modifier.safeDrawingPadding()) {
             Header(uiState.microphoneInUse, actions)
             Banners(uiState, actions)
+            uiState.timers.forEach { TimerItem(it, actions.onStopTimer) }
             Bubbles(uiState.bubbles, actions.onRetry, Modifier.weight(1f))
             Orb(uiState.desk, actions)
             InputRow(uiState.sentText, uiState.sending, actions)
@@ -243,6 +248,7 @@ private fun QuietMenu(onStart: (Duration?) -> Unit) {
 private fun Banners(uiState: ConversationUiState, actions: ConversationActions) {
     val close = stringResource(R.string.conversation_close)
     uiState.quiet?.let { QuietBannerRow(it, actions) }
+    if (uiState.needsExactAlarm) ExactAlarmBanner()
     uiState.desk.notice?.let { notice ->
         Banner(stringResource(notice.text()), close, actions.onDismissNotice) {
             NoticeButton(notice, actions)
@@ -255,6 +261,50 @@ private fun Banners(uiState: ConversationUiState, actions: ConversationActions) 
             close,
             actions.onDismissBudgetNotice
         )
+    }
+}
+
+@Composable
+private fun ExactAlarmBanner() {
+    val context = LocalContext.current
+    Banner(stringResource(R.string.timer_needs_permission), stringResource(R.string.notice_allow), {
+        // この権限は Android 12 からあり、それより前では案内も出ない
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.fromParts("package", context.packageName, null)
+                    )
+                )
+            } catch (e: ActivityNotFoundException) {
+                Log.w("ConversationScreen", "権限の設定の画面がない", e)
+            }
+        }
+    })
+}
+
+@Composable
+private fun TimerItem(timer: TimerRow, onStop: (Long) -> Unit) {
+    val name = timer.label ?: stringResource(R.string.timer_no_label)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 16.dp)
+    ) {
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+            timer.remaining ?: stringResource(R.string.timer_time_up),
+            color = if (timer.remaining == null) AstrColors.Speaking else AstrColors.Muted
+        )
+        TextButton(onClick = { onStop(timer.id) }) {
+            Text(
+                stringResource(
+                    if (timer.remaining == null) R.string.timer_stop else R.string.timer_cancel
+                )
+            )
+        }
     }
 }
 

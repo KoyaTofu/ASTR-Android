@@ -25,6 +25,9 @@ import io.github.koyatofu.astr.data.settings.DataStoreSettingsRepository
 import io.github.koyatofu.astr.data.settings.KeystoreSecretCipher
 import io.github.koyatofu.astr.data.settings.SecretCipher
 import io.github.koyatofu.astr.data.settings.SettingsRepository
+import io.github.koyatofu.astr.data.timer.RoomTimerRepository
+import io.github.koyatofu.astr.data.timer.TimerDao
+import io.github.koyatofu.astr.data.timer.TimerRepository
 import io.github.koyatofu.astr.data.timetable.RoomTimetableRepository
 import io.github.koyatofu.astr.data.timetable.TimetableDao
 import io.github.koyatofu.astr.data.timetable.TimetableRepository
@@ -51,6 +54,9 @@ internal abstract class DataModule {
     abstract fun timetableRepository(repository: RoomTimetableRepository): TimetableRepository
 
     @Binds
+    abstract fun timerRepository(repository: RoomTimerRepository): TimerRepository
+
+    @Binds
     @Singleton
     abstract fun settingsRepository(repository: DataStoreSettingsRepository): SettingsRepository
 
@@ -74,6 +80,9 @@ internal abstract class DataModule {
 
         @Provides
         fun timetableDao(database: AstrDatabase): TimetableDao = database.timetableDao()
+
+        @Provides
+        fun timerDao(database: AstrDatabase): TimerDao = database.timerDao()
 
         // DataStore は 1 つのファイルに 1 つだけ作る決まりがあるので、アプリ全体で 1 つにする
         @Provides

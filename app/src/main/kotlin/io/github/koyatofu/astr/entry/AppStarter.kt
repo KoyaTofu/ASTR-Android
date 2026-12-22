@@ -13,6 +13,7 @@ class AppStarter @Inject constructor(
     private val agent: TwinAgent,
     private val events: EventWatcher,
     private val voiceService: VoiceServiceStarter,
+    private val ringService: RingServiceStarter,
     @param:ApplicationScope private val scope: CoroutineScope
 ) {
     fun start() {
@@ -20,5 +21,6 @@ class AppStarter @Inject constructor(
         agent.start()
         events.start()
         voiceService.start()
+        ringService.start()
     }
 }

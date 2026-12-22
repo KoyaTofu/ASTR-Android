@@ -84,13 +84,14 @@
 | 相手 | 外に出るクラス |
 | --- | --- |
 | Anthropic の API | `AnthropicLlmClient`、`AiModule` |
-| データベース | `AstrDatabase`、`ConversationDao`、`UsageDao`、`QuietStatusRepository`、`TimetableDao`、`DataModule` |
+| データベース | `AstrDatabase`、`ConversationDao`、`UsageDao`、`QuietStatusRepository`、`TimetableDao`、`TimerRepository`、`DataModule` |
 | DataStore | `DataStoreSettingsRepository`、`DataModule` |
 | Android Keystore | `SecretCipher` |
 | Android の接続の知らせ | `NetworkMonitor` |
 | Android の音声認識 | `AndroidSpeechToText` |
 | Android の読み上げ | `AndroidSpeechOutput` |
-| Android の通知 | `AstrNotifier`、`AndroidQuietNotifier` |
+| Android の通知 | `AstrNotifier`、`AndroidQuietNotifier`、`TimerNotifier` |
 | Android のアラーム | `AlarmManagerWakeScheduler` |
+| スピーカーとバイブ | `AndroidAlarmRinger` |
 | Android の設定の画面 | `ConversationScreen` |
 | ブラウザ | `ConversationScreen`、`SettingsScreen` |
