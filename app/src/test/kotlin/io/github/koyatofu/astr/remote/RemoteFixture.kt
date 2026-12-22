@@ -5,10 +5,13 @@ import io.github.koyatofu.astr.arch.remote.CallLog
 import io.github.koyatofu.astr.core.ai.FakeLlmClient
 import io.github.koyatofu.astr.core.mode.ModeController
 import io.github.koyatofu.astr.core.usage.UsageMeter
+import io.github.koyatofu.astr.data.conversation.FakeConversationRepository
+import io.github.koyatofu.astr.data.memory.FakeMemoryRepository
 import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
 import io.github.koyatofu.astr.data.usage.FakeUsageRepository
 import io.github.koyatofu.astr.entry.EventWatcher
 import io.github.koyatofu.astr.feature.alarm.TimerFixture
+import io.github.koyatofu.astr.feature.memory.MemoryFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +21,8 @@ class RemoteFixture(
     val clock: FakeClock = FakeClock(QuietFixture.at("09:00")),
     val settings: FakeSettingsRepository = FakeSettingsRepository(),
     val llm: FakeLlmClient = FakeLlmClient(),
-    mode: ModeController = ModeController(clock)
+    mode: ModeController = ModeController(clock),
+    val conversations: FakeConversationRepository = FakeConversationRepository()
 ) {
     val quietParts = QuietFixture(clock, mode)
     val quiet = quietParts.feature
@@ -26,11 +30,19 @@ class RemoteFixture(
     val profile = TwinProfileFeature(settings, llm, clock)
     val timerParts = TimerFixture(clock, timetables, quietParts.waker)
     val alarms = timerParts.feature
+    val memories = FakeMemoryRepository()
+    val memory = MemoryFeature(memories, conversations, settings, clock) { QuietFixture.ZONE }
     val log = CallLog(capacity = 50)
-    val user = UserRemote(profile, quiet, alarms, log, clock)
+    val user = UserRemote(profile, quiet, alarms, memory, log, clock)
     val events = EventRemote(profile, quiet, alarms, log, clock)
-    val toolbox =
-        AiToolbox(AiRemote(quiet, alarms, log, clock), quiet, alarms, clock) { QuietFixture.ZONE }
+    private val ai = AiRemote(quiet, alarms, memory, log, clock)
+    val toolbox = AiToolbox(
+        ai,
+        quiet,
+        alarms,
+        MemoryTools(ai, memories) { QuietFixture.ZONE },
+        clock
+    ) { QuietFixture.ZONE }
     val usage = FakeUsageRepository()
     val meter = UsageMeter(usage, settings, clock) { QuietFixture.ZONE }
 

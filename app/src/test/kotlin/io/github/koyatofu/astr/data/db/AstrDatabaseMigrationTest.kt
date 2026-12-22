@@ -4,6 +4,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.koyatofu.astr.data.crypto.FakeTextCipher
+import io.github.koyatofu.astr.data.memory.MemoryCategory
+import io.github.koyatofu.astr.data.memory.RoomMemoryRepository
 import io.github.koyatofu.astr.data.timetable.RoomTimetableRepository
 import io.github.koyatofu.astr.data.timetable.Timetable
 import java.io.File
@@ -16,6 +19,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -77,6 +81,35 @@ class AstrDatabaseMigrationTest {
                 Timetable(),
                 RoomTimetableRepository(database.timetableDao()).timetable.first()
             )
+        } finally {
+            database.close()
+        }
+    }
+
+    /**
+     * 番号：TEST-MEM-15
+     * 確かめること：前の版のデータベースから移った後に、記憶を足せること。議事録が残ること。
+     * 成功の条件：記憶は空で始まり、足した行を読める。前の発言が 1 件残る。
+     */
+    @Test
+    fun version1_canStoreMemories() = runTest {
+        createVersion1().use {
+            it.execSQL(
+                "INSERT INTO chat_sessions (id, session_date, started_at) " +
+                    "VALUES (7, '2026-12-22', 1000)"
+            )
+            it.execSQL(
+                "INSERT INTO messages (id, session_id, created_at, speaker, input, text, " +
+                    "status, has_attachments) VALUES (3, 7, 1000, 'USER', 'TEXT', '一', 'OK', 0)"
+            )
+        }
+        val database = Room.databaseBuilder(context, AstrDatabase::class.java, NAME).build()
+        try {
+            val memories = RoomMemoryRepository(database.memoryDao(), FakeTextCipher())
+            assertTrue(memories.read().getOrThrow().isEmpty())
+            memories.add(MemoryCategory.BASIC, "猫", Instant.fromEpochSeconds(1)).getOrThrow()
+            assertEquals("猫", memories.read().getOrThrow().single().text)
+            assertEquals("一", database.conversationDao().observeMessages(7).first().single().text)
         } finally {
             database.close()
         }

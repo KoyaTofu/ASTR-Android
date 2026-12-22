@@ -4,9 +4,11 @@ import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.DAY
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.at
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +80,56 @@ class AiToolboxTest {
         assertFalse(x.toolbox.tools.any { "release" in it.name })
         assertTrue("その道具はない" in x.use("release_quiet_mode", "{}"))
         assertEquals(AstrMode.QUIET, x.quiet.state.mode)
+    }
+
+    // endregion
+
+    // region 記憶
+
+    /**
+     * 番号：TEST-MEM-10
+     * 確かめること：記憶の道具の値がボタンに渡り、結果が言葉で返ること。
+     * 成功の条件：直すと前の文が返る。忘れるのは聞いた後の発言の日時があるときだけ通る。おかしい値は断る。
+     */
+    @Test
+    fun memories_rememberReviseForget() = runTest {
+        val x = RemoteFixture()
+        assertEquals(null, x.toolbox.knowledge())
+        x.use("remember", """{"category": "RELATION", "text": "猫を飼っている"}""")
+        val revised = x.use(
+            "revise_memory",
+            """{"id": 1, "category": "RELATION", "text": "犬を飼っている"}"""
+        )
+        assertTrue(revised, "前の文は「猫を飼っている」" in revised)
+        val known = checkNotNull(x.toolbox.knowledge())
+        val line = "番号 1、RELATION、2026-12-23：犬を飼っている（前の文：猫を飼っている）"
+        assertTrue(known, known.endsWith(line))
+
+        val asked = x.use("forget", """{"id": 1}""")
+        assertTrue(asked, "「犬を飼っている」を忘れていいか" in asked)
+        val early = x.use("confirm_forget", "{}")
+        assertTrue(early, "まだ利用者の返事がない" in early)
+        assertEquals("忘れるのをやめた", x.use("cancel_forget", "{}"))
+        x.use("forget", """{"id": 1}""")
+        x.clock.advance(3.seconds)
+        val confirm = LlmEvent.ToolCall("1", "confirm_forget", JsonObject(emptyMap()))
+        val cut = x.toolbox.run(confirm, Answered(x.clock.now(), heardBefore = false))
+        assertTrue(cut, "まだ利用者の返事がない" in cut)
+        val gone = x.toolbox.run(confirm, Answered(x.clock.now(), heardBefore = true))
+        assertTrue(gone, "議事録には" in gone)
+        assertTrue(x.memories.texts.isEmpty())
+
+        val bad = listOf(
+            "remember" to """{"text": "猫"}""",
+            "remember" to """{"category": "CAT", "text": "猫"}""",
+            "remember" to """{"category": "BASIC"}""",
+            "forget" to """{"id": "猫"}"""
+        )
+        bad.forEach { (name, input) ->
+            assertTrue(x.use(name, input).startsWith("値がおかしい"))
+        }
+        x.memories.failReads = true
+        assertTrue("読めない" in checkNotNull(x.toolbox.knowledge()))
     }
 
     // endregion

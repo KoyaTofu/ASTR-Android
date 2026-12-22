@@ -96,6 +96,9 @@ fun ConversationRoute(
             onStartQuiet = viewModel::onStartQuiet,
             onReleaseQuiet = viewModel::onReleaseQuiet,
             onStopTimer = viewModel::onStopTimer,
+            onForget = viewModel::onForget,
+            onKeepMemory = viewModel::onKeepMemory,
+            onDismissForgetProblem = viewModel::onDismissForgetProblem,
             onStartVoice = { startVoice(false) },
             onAllowMicrophone = { startVoice(true) },
             onStopSpeaking = viewModel::onStopSpeaking,
@@ -156,6 +159,9 @@ data class ConversationActions(
     val onStartQuiet: (Duration?) -> Unit = {},
     val onReleaseQuiet: () -> Unit = {},
     val onStopTimer: (Long) -> Unit = {},
+    val onForget: (Long) -> Unit = {},
+    val onKeepMemory: () -> Unit = {},
+    val onDismissForgetProblem: () -> Unit = {},
     val onStartVoice: () -> Unit = {},
     val onAllowMicrophone: () -> Unit = {},
     val onStopSpeaking: () -> Unit = {},
@@ -249,6 +255,20 @@ private fun Banners(uiState: ConversationUiState, actions: ConversationActions) 
     val close = stringResource(R.string.conversation_close)
     uiState.quiet?.let { QuietBannerRow(it, actions) }
     if (uiState.needsExactAlarm) ExactAlarmBanner()
+    uiState.pendingForget?.let { pending ->
+        Banner(
+            stringResource(R.string.forget_ask, pending.text),
+            stringResource(R.string.forget_keep),
+            actions.onKeepMemory
+        ) {
+            TextButton(onClick = { actions.onForget(pending.id) }) {
+                Text(stringResource(R.string.forget_confirm))
+            }
+        }
+    }
+    uiState.forgetProblem?.let {
+        Banner(stringResource(R.string.problem, it), close, actions.onDismissForgetProblem)
+    }
     uiState.desk.notice?.let { notice ->
         Banner(stringResource(notice.text()), close, actions.onDismissNotice) {
             NoticeButton(notice, actions)

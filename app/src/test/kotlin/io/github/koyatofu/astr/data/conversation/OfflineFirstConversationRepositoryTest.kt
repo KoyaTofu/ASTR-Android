@@ -1,6 +1,7 @@
 package io.github.koyatofu.astr.data.conversation
 
 import io.github.koyatofu.astr.arch.FakeClock
+import io.github.koyatofu.astr.data.crypto.FakeTextCipher
 import io.github.koyatofu.astr.data.db.AstrDatabase
 import io.github.koyatofu.astr.data.db.inMemoryDatabase
 import java.time.LocalDate
@@ -20,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class OfflineFirstConversationRepositoryTest {
     private val clock = FakeClock()
+    private val cipher = FakeTextCipher()
     private lateinit var database: AstrDatabase
     private lateinit var repository: OfflineFirstConversationRepository
 
@@ -28,7 +30,7 @@ class OfflineFirstConversationRepositoryTest {
     @Before
     fun setUp() {
         database = inMemoryDatabase()
-        repository = OfflineFirstConversationRepository(database.conversationDao(), clock)
+        repository = OfflineFirstConversationRepository(database.conversationDao(), clock, cipher)
     }
 
     @After
@@ -46,6 +48,106 @@ class OfflineFirstConversationRepositoryTest {
             NewMessage(sessionId, clock.now(), Speaker.USER, InputKind.TEXT, text, status)
         ).getOrThrow()
     }
+
+    // region 暗号と、消すこと
+
+    /**
+     * 番号：TEST-MEM-07
+     * 確かめること：議事録が、発言と要約ごと消えること。今日の会話、返事待ちのある会話、もうない会話は消えないこと。
+     * 成功の条件：昨日の会話だけが行ごとなくなり、ほかは結果の種類で断られて残る。
+     */
+    @Test
+    fun deleteSession_removesOnlyFinishedDays() = runTest {
+        val old = repository.currentSession(today.minusDays(2)).getOrThrow().id
+        say(old, "おととい")
+        val yesterday = repository.currentSession(today.minusDays(1)).getOrThrow().id
+        say(yesterday, "昨日")
+        val waiting = say(yesterday, "", MessageStatus.PENDING)
+
+        assertEquals(listOf(yesterday, old), repository.observeSessions().first().map { it.id })
+        suspend fun delete(id: Long) = repository.deleteSession(id, today).getOrThrow()
+        assertEquals(DeletedSession.WAITING, delete(yesterday))
+        assertEquals(DeletedSession.DELETED, delete(old))
+        assertEquals(DeletedSession.NOT_FOUND, delete(old))
+        assertTrue(repository.observeMessages(old).first().isEmpty())
+        assertEquals(2, repository.observeMessages(yesterday).first().size)
+
+        repository.finishReply(waiting, FinishedReply("返事", MessageStatus.OK)).getOrThrow()
+        val now = repository.currentSession(today).getOrThrow().id
+        assertEquals(DeletedSession.TODAY, delete(now))
+        assertEquals(DeletedSession.DELETED, delete(yesterday))
+    }
+
+    /**
+     * 番号：TEST-MEM-07
+     * 確かめること：消す途中で失敗したら、何も消えないこと。
+     * 成功の条件：会話セッションの行を消せないとき、先に消した発言も戻る。
+     */
+    @Test
+    fun deleteSession_failsMidway_keepsAll() = runTest {
+        val id = repository.currentSession(today.minusDays(1)).getOrThrow().id
+        say(id, "昨日")
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER stop BEFORE DELETE ON chat_sessions " +
+                "BEGIN SELECT RAISE(ABORT, '消せない'); END"
+        )
+        assertTrue(repository.deleteSession(id, today).isFailure)
+        assertEquals("昨日", repository.observeMessages(id).first().single().text)
+    }
+
+    /**
+     * 番号：TEST-MEM-08
+     * 確かめること：本文と要約が暗号で保存され、読むと元に戻ること。前の版の行も読め、暗号に書き直されること。
+     * 成功の条件：データベースの中の文字に元の文がなく、置き場から読むと元の文になる。
+     */
+    @Test
+    fun texts_areEncrypted_andOldRowsAreRewritten() = runTest {
+        val dao = database.conversationDao()
+        val id = repository.currentSession(today).getOrThrow().id
+        val first = say(id, "猫を飼ってる")
+        repository.saveSummary(id, "猫の話", first).getOrThrow()
+        assertEquals("v1:00000000:るてっ飼を猫", dao.observeMessages(id).first().single().text)
+        assertEquals("v1:00000000:話の猫", dao.findSession(id)?.summary)
+        assertEquals("猫の話", repository.observeSession(id).first()?.summary)
+
+        val old = dao.observeMessages(id).first().single().copy(id = 0, text = "V1:前の版")
+        dao.insertMessage(old)
+        dao.updateSummary(id, "前の要約", first)
+        assertEquals("V1:前の版", repository.observeMessages(id).first().last().text)
+        repository.encryptOldTexts().getOrThrow()
+        assertEquals("v1:00000000:版の前:1V", dao.observeMessages(id).first().last().text)
+        assertEquals("v1:00000000:約要の前", dao.findSession(id)?.summary)
+        assertEquals("V1:前の版", repository.observeMessages(id).first().last().text)
+
+        // 読んだ後に変わった行は、上書きしない
+        dao.replaceSummary(id, "古い要約", "v1:00000000:約要い古")
+        dao.replaceMessage(first, "古い文", "v1:00000000:文い古")
+        assertEquals("猫を飼ってる", repository.observeMessages(id).first().first().text)
+        assertEquals("前の要約", repository.observeSession(id).first()?.summary)
+    }
+
+    /**
+     * 番号：TEST-MEM-09
+     * 確かめること：鍵を失った発言と要約があっても、会話を読めること。
+     * 成功の条件：発言は「読めなくなった」と出て、要約はまだないものとして扱われる。
+     */
+    @Test
+    fun lostTexts_doNotStopReading() = runTest {
+        val id = repository.currentSession(today).getOrThrow().id
+        val first = say(id, "一")
+        say(id, "二")
+        repository.saveSummary(id, "要約", first).getOrThrow()
+        cipher.lost = setOf("一", "要約")
+        assertEquals(
+            listOf("（読めなくなった発言）", "二"),
+            repository.observeMessages(id).first().map { it.text }
+        )
+        val session = checkNotNull(repository.observeSession(id).first())
+        assertNull(session.summary)
+        assertNull(session.summarizedMessageId)
+    }
+
+    // endregion
 
     // region 会話セッション
 

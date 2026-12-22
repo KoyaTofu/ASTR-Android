@@ -5,8 +5,10 @@ import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.arch.remote.Remote
 import io.github.koyatofu.astr.core.ai.ApiKey
+import io.github.koyatofu.astr.data.memory.MemoryCategory
 import io.github.koyatofu.astr.data.timetable.TimetableEntry
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
+import io.github.koyatofu.astr.feature.memory.MemoryFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import java.time.LocalDate
@@ -21,6 +23,7 @@ class UserRemote @Inject constructor(
     private val profile: TwinProfileFeature,
     private val quiet: QuietModeFeature,
     private val alarms: AlarmFeature,
+    private val memory: MemoryFeature,
     log: CallLog,
     clock: Clock
 ) : Remote(Caller.User, log, clock) {
@@ -62,4 +65,21 @@ class UserRemote @Inject constructor(
 
     suspend fun removeTimetableException(date: LocalDate): Receipt<Unit> =
         press("timetable.remove_exception", date) { alarms.removeException(it, date) }
+
+    /** 文は利用者のことなので、呼び出しの記録には残さない。 */
+    suspend fun reviseMemory(id: Long, category: MemoryCategory, text: String): Receipt<Unit> =
+        press("memory.revise", id to category) { memory.revise(it, id, category, text) }
+
+    suspend fun deleteMemory(id: Long): Receipt<Unit> =
+        press("memory.delete", id) { memory.delete(it, id) }
+
+    /** [id] は、画面に出している確認待ちの記憶の番号。 */
+    suspend fun confirmDeleteMemory(id: Long): Receipt<Unit> =
+        press("memory.confirm_delete", id) { memory.confirmDelete(it, id) }
+
+    suspend fun cancelDeleteMemory(): Receipt<Unit> =
+        press("memory.cancel_delete") { memory.cancelDelete(it) }
+
+    suspend fun deleteTranscript(sessionId: Long): Receipt<Unit> =
+        press("memory.delete_transcript", sessionId) { memory.deleteTranscript(it, sessionId) }
 }

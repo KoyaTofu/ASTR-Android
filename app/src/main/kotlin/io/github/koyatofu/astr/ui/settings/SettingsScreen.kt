@@ -61,6 +61,7 @@ import java.time.YearMonth
 fun SettingsRoute(
     onBack: () -> Unit,
     onOpenTimetable: () -> Unit,
+    onOpenMemory: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -80,6 +81,7 @@ fun SettingsRoute(
         actions = SettingsActions(
             onBack = onBack,
             onOpenTimetable = onOpenTimetable,
+            onOpenMemory = onOpenMemory,
             onApiKeyInput = viewModel::onApiKeyInput,
             onToggleApiKeyVisible = viewModel::onToggleApiKeyVisible,
             onSaveApiKey = viewModel::onSaveApiKey,
@@ -98,6 +100,7 @@ fun SettingsRoute(
 data class SettingsActions(
     val onBack: () -> Unit = {},
     val onOpenTimetable: () -> Unit = {},
+    val onOpenMemory: () -> Unit = {},
     val onApiKeyInput: (String) -> Unit = {},
     val onToggleApiKeyVisible: () -> Unit = {},
     val onSaveApiKey: () -> Unit = {},
@@ -131,6 +134,9 @@ fun SettingsScreen(
                     stringResource(R.string.settings_save_failed),
                     color = MaterialTheme.colorScheme.error
                 )
+            }
+            OutlinedButton(onClick = actions.onOpenMemory, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.memory_title))
             }
             OutlinedButton(onClick = actions.onOpenTimetable, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.timetable_title))

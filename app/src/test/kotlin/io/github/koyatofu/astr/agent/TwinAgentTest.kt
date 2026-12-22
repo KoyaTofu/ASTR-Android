@@ -13,6 +13,7 @@ import io.github.koyatofu.astr.data.conversation.InputKind
 import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.NewMessage
 import io.github.koyatofu.astr.data.conversation.Speaker
+import io.github.koyatofu.astr.data.memory.MemoryCategory
 import io.github.koyatofu.astr.data.usage.FakeUsageRepository
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
@@ -21,6 +22,7 @@ import io.github.koyatofu.astr.remote.RemoteFixture
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -45,7 +47,7 @@ class TwinAgentTest {
         val f = DeskFixture(scope)
         val llm = FakeLlmClient()
         val usage = FakeUsageRepository()
-        val remotes = RemoteFixture(f.clock, f.settings, llm, f.mode)
+        val remotes = RemoteFixture(f.clock, f.settings, llm, f.mode, f.conversations)
         val agent = TwinAgent(
             f.desk,
             llm,
@@ -74,6 +76,82 @@ class TwinAgentTest {
 
     private fun tool(name: String, sleep: Boolean = false) =
         LlmEvent.ToolCall("call-$name", name, buildJsonObject { put("sleep", sleep) })
+
+    // region 記憶
+
+    /**
+     * 番号：TEST-MEM-11
+     * 確かめること：覚えていることが AI への頼みに入り、読めなくても会話が続くこと。
+     * 成功の条件：指示の次に覚えていることがあり、キャッシュの印は全部で 4 つまで。読めないときも返事が残る。
+     */
+    @Test
+    fun memories_areSent_andFailureDoesNotStopReply() = agentTest { x ->
+        x.remotes.memories.add(MemoryCategory.BASIC, "猫を飼っている", x.f.clock.now())
+        x.llm.replies += says("猫は元気？")
+        x.f.desk.send("おはよう")
+        runCurrent()
+        val request = x.llm.requests.single()
+        assertTrue(request.system[1].text, "猫を飼っている" in request.system[1].text)
+        assertTrue(request.system[1].cached)
+        assertTrue(request.system.count { it.cached } + request.messages.count { it.cached } <= 4)
+
+        x.remotes.memories.readDelay = 1.minutes
+        x.llm.replies += says("そうだね。")
+        x.f.desk.send("遅い")
+        advanceTimeBy(3.seconds)
+        assertEquals("そうだね。", x.f.rows.last().text)
+        x.remotes.memories.readDelay = 0.seconds
+
+        x.remotes.memories.failReads = true
+        x.llm.replies += says("うん。")
+        x.f.desk.send("二")
+        runCurrent()
+        assertTrue("読めない" in x.llm.requests.last().system[1].text)
+        assertEquals("うん。", x.f.rows.last().text)
+    }
+
+    /**
+     * 番号：TEST-MEM-10
+     * 確かめること：忘れる決定に、双子が今答えている発言の日時が付くこと。
+     * 成功の条件：同じ返事の中や、聞く前の発言への返事では消えない。後から新しい発言が来ても了承とみなさない。
+     */
+    @Test
+    fun confirmForget_usesTheAnsweredUtterance() = agentTest { x ->
+        x.remotes.memories.add(MemoryCategory.BASIC, "猫", x.f.clock.now())
+        val forget = LlmEvent.ToolCall("1", "forget", buildJsonObject { put("id", 1) })
+        val confirm = LlmEvent.ToolCall("2", "confirm_forget", buildJsonObject {})
+        // 聞いたのと同じ返事の中で、自分で決めようとする
+        x.llm.replies += flowOf(forget, done)
+        x.llm.replies += flowOf(confirm, done)
+        x.llm.replies += says("忘れていい？")
+        x.f.desk.send("猫のこと忘れて")
+        runCurrent()
+        assertEquals(listOf("猫"), x.remotes.memories.texts)
+
+        // 忘れていいかを聞く返事が届く前に、次の発言が来る
+        x.llm.replies += flow {
+            emit(forget)
+            emit(done)
+        }
+        x.llm.replies += flow { awaitCancellation() }
+        x.f.desk.send("やっぱり猫のこと忘れて")
+        runCurrent()
+        x.f.clock.advance(1.seconds)
+        x.llm.replies += flowOf(confirm, done)
+        x.llm.replies += says("忘れていい？")
+        x.f.desk.send("ところで明日は晴れる？")
+        runCurrent()
+        assertEquals(listOf("猫"), x.remotes.memories.texts)
+
+        x.f.clock.advance(5.seconds)
+        x.llm.replies += flowOf(confirm, done)
+        x.llm.replies += says("忘れたよ。")
+        x.f.desk.send("いいよ")
+        runCurrent()
+        assertTrue(x.remotes.memories.texts.isEmpty())
+    }
+
+    // endregion
 
     // region 返事
 

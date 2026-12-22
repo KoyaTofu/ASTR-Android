@@ -13,11 +13,15 @@ import io.github.koyatofu.astr.core.ai.PromptBuilder
 import io.github.koyatofu.astr.core.usage.UsageMeter
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
 import io.github.koyatofu.astr.data.conversation.FailureCause
+import io.github.koyatofu.astr.data.conversation.Message
+import io.github.koyatofu.astr.data.conversation.MessageStatus
+import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.frontdesk.TwinFrontDesk
 import io.github.koyatofu.astr.frontdesk.WaitingReply
 import io.github.koyatofu.astr.remote.AiToolbox
+import io.github.koyatofu.astr.remote.Answered
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
@@ -95,8 +99,10 @@ class TwinAgent @Inject constructor(
             history,
             inVoice,
             toolbox.tools,
-            toolbox.situation()
+            toolbox.situation(),
+            toolbox.knowledge()
         )
+        val answered = history.answeredBy(reply)
         var spoke = false
         repeat(MAX_ROUNDS) {
             val round = ask(key, request, UsagePurpose.CONVERSATION) { sentence ->
@@ -105,7 +111,7 @@ class TwinAgent @Inject constructor(
             }
             round.failure?.let { return it.cause }
             if (round.calls.isEmpty()) return null
-            val results = round.calls.map { LlmToolResult(it.id, use(reply, it)) }
+            val results = round.calls.map { LlmToolResult(it.id, use(reply, it, answered)) }
             // あいさつが済んでいれば、終えるだけの道具で聞き直さない
             if (spoke && round.calls.all { it.name == PromptBuilder.END_CONVERSATION_NAME }) {
                 return null
@@ -120,19 +126,30 @@ class TwinAgent @Inject constructor(
         return null
     }
 
+    // 後から来た発言ではなく、この返事が答えている発言
+    private fun List<Message>.answeredBy(reply: WaitingReply): Answered? {
+        val index = indexOfLast { it.speaker == Speaker.USER && it.id < reply.id }
+        val utterance = getOrNull(index) ?: return null
+        val before = take(index).lastOrNull { it.speaker == Speaker.AI }
+        return Answered(utterance.createdAt, before?.status == MessageStatus.OK)
+    }
+
     // 始めた操作は、返事が待たれなくなっても最後まで行う
-    private suspend fun use(reply: WaitingReply, call: LlmEvent.ToolCall): String =
-        withContext(NonCancellable) {
-            if (call.name == PromptBuilder.END_CONVERSATION_NAME) {
-                val sleep = call.input["sleep"]?.jsonPrimitive?.booleanOrNull ?: false
-                when (desk.endConversation(reply.id, sleep)) {
-                    is Receipt.Done -> "会話を終える。短くあいさつして"
-                    else -> "もう終わっている"
-                }
-            } else {
-                toolbox.run(call)
+    private suspend fun use(
+        reply: WaitingReply,
+        call: LlmEvent.ToolCall,
+        answered: Answered?
+    ): String = withContext(NonCancellable) {
+        if (call.name == PromptBuilder.END_CONVERSATION_NAME) {
+            val sleep = call.input["sleep"]?.jsonPrimitive?.booleanOrNull ?: false
+            when (desk.endConversation(reply.id, sleep)) {
+                is Receipt.Done -> "会話を終える。短くあいさつして"
+                else -> "もう終わっている"
             }
+        } else {
+            toolbox.run(call, answered)
         }
+    }
 
     private class Round(
         val text: String,

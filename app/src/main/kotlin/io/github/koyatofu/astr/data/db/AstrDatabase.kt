@@ -8,6 +8,8 @@ import androidx.room.TypeConverters
 import io.github.koyatofu.astr.data.conversation.ChatSessionEntity
 import io.github.koyatofu.astr.data.conversation.ConversationDao
 import io.github.koyatofu.astr.data.conversation.MessageEntity
+import io.github.koyatofu.astr.data.memory.MemoryDao
+import io.github.koyatofu.astr.data.memory.MemoryEntity
 import io.github.koyatofu.astr.data.quiet.QuietStatusDao
 import io.github.koyatofu.astr.data.quiet.QuietStatusEntity
 import io.github.koyatofu.astr.data.timer.TimerDao
@@ -29,11 +31,16 @@ import kotlin.time.Instant
         QuietStatusEntity::class,
         TimetableEntryEntity::class,
         TimetableExceptionEntity::class,
-        TimerEntity::class
+        TimerEntity::class,
+        MemoryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)]
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4)
+    ]
 )
 @TypeConverters(AstrConverters::class)
 internal abstract class AstrDatabase : RoomDatabase() {
@@ -46,6 +53,8 @@ internal abstract class AstrDatabase : RoomDatabase() {
     abstract fun timetableDao(): TimetableDao
 
     abstract fun timerDao(): TimerDao
+
+    abstract fun memoryDao(): MemoryDao
 
     companion object {
         const val NAME = "astr.db"

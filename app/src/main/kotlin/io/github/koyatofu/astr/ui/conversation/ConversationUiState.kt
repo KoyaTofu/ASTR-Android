@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.ui.conversation
 import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
+import io.github.koyatofu.astr.feature.memory.PendingForget
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.frontdesk.FrontDeskState
 
@@ -16,6 +17,10 @@ data class ConversationUiState(
     /** 聞かないモード中の案内。 */
     val quiet: QuietBanner? = null,
     val timers: List<TimerRow> = emptyList(),
+    /** 消していいかを聞いている記憶。 */
+    val pendingForget: PendingForget? = null,
+    /** 忘れるボタンが断られたか失敗した理由。 */
+    val forgetProblem: String? = null,
     /** 「アラームとリマインダー」の権限を付けてもらう案内を出す。 */
     val needsExactAlarm: Boolean = false,
     /** 送っている最中。続けて押しても、2 回送らない。 */

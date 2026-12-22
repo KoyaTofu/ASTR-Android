@@ -17,7 +17,13 @@ import dagger.hilt.components.SingletonComponent
 import io.github.koyatofu.astr.data.conversation.ConversationDao
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
 import io.github.koyatofu.astr.data.conversation.OfflineFirstConversationRepository
+import io.github.koyatofu.astr.data.crypto.TextCipher
+import io.github.koyatofu.astr.data.crypto.TextKeyStore
+import io.github.koyatofu.astr.data.crypto.WrappedKeyTextCipher
 import io.github.koyatofu.astr.data.db.AstrDatabase
+import io.github.koyatofu.astr.data.memory.MemoryDao
+import io.github.koyatofu.astr.data.memory.MemoryRepository
+import io.github.koyatofu.astr.data.memory.RoomMemoryRepository
 import io.github.koyatofu.astr.data.quiet.QuietStatusDao
 import io.github.koyatofu.astr.data.quiet.QuietStatusRepository
 import io.github.koyatofu.astr.data.quiet.RoomQuietStatusRepository
@@ -57,6 +63,12 @@ internal abstract class DataModule {
     abstract fun timerRepository(repository: RoomTimerRepository): TimerRepository
 
     @Binds
+    abstract fun memoryRepository(repository: RoomMemoryRepository): MemoryRepository
+
+    @Binds
+    abstract fun textCipher(cipher: WrappedKeyTextCipher): TextCipher
+
+    @Binds
     @Singleton
     abstract fun settingsRepository(repository: DataStoreSettingsRepository): SettingsRepository
 
@@ -84,6 +96,9 @@ internal abstract class DataModule {
         @Provides
         fun timerDao(database: AstrDatabase): TimerDao = database.timerDao()
 
+        @Provides
+        fun memoryDao(database: AstrDatabase): MemoryDao = database.memoryDao()
+
         // DataStore は 1 つのファイルに 1 つだけ作る決まりがあるので、アプリ全体で 1 つにする
         @Provides
         @Singleton
@@ -92,5 +107,14 @@ internal abstract class DataModule {
                 // 壊れたファイルは初期値で置き換える。API キーは入れ直してもらう
                 corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
             ) { context.preferencesDataStoreFile("settings") }
+
+        @Provides
+        @Singleton
+        @TextKeyStore
+        fun textKeyStore(@ApplicationContext context: Context): DataStore<Preferences> =
+            PreferenceDataStoreFactory.create(
+                // 壊れたら新しい鍵から始める。前の文章は消さず、「読めなくなった」と出す（D-50）
+                corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+            ) { context.preferencesDataStoreFile("text_keys") }
     }
 }
