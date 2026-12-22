@@ -19,7 +19,7 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 | [docs/features.md](docs/features.md) | 機能（F）、部品（C）、AI の道具（T）の番号つき一覧と、試作か後回しか | 仕様書を書くとき、番号で機能を指すとき |
 | [docs/architecture.md](docs/architecture.md) | アプリ全体の設計（ワンウェイデザインとリモコンデザイン、層、処理の例、失敗への備え、パッケージ） | 新しい機能を考えるとき、仕様書を書くとき |
 | [docs/architecture-base.md](docs/architecture-base.md) | 層ごとの土台クラスとファイルの置き場所、弱点への対策 | `arch/` の土台を作るとき、機能のクラスを作るとき |
-| [docs/data-tables.md](docs/data-tables.md) | データの表の列、項目名と列名の付け方、値の保存の形 | 仕様書でデータベースや設定の形を決めるとき |
+| [docs/data-tables.md](docs/data-tables.md) | データの表の列、項目名と列名の付け方、値の保存の形 | 仕様書でデータベース、設定、受け渡すデータの形を決めるとき |
 | [docs/testing.md](docs/testing.md) | テストの種類と置き場所、仕様書の項目とテストを結ぶ番号、テストコードの書き方 | テストを書くとき、仕様書にテストの項目を書くとき |
 | [docs/alignment.md](docs/alignment.md) | 人が AI に依頼するときの進め方。認識合わせシート、誰が決めるか、届け方、不具合の扱い | AI に作業を頼むとき、不具合を伝えるとき |
 | [docs/glossary.md](docs/glossary.md) | 文書とコメントで使う言葉の意味と、使わない言い方 | 言葉の意味を確かめたいとき、新しい言葉を足すとき |
@@ -28,4 +28,4 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 | [docs/voice-wake-constraints.md](docs/voice-wake-constraints.md) | 声かけで起動するための Android の制約 | ウェイクワード、マイク、常駐サービスを扱うとき |
 | [docs/guides/api-key.md](docs/guides/api-key.md) | 会話に使う Claude の API キーの作り方と扱い方。アプリの設定画面からリンクする | API キーを用意するとき、作り直すとき |
 | [docs/guides/device-test.md](docs/guides/device-test.md) | CI が作るデバッグ版の APK を実機に入れる手順と、署名の鍵のそろえ方 | 実機で試すとき |
-| `docs/specs/` | 機能ごとの仕様書 | その機能を作るとき、直すとき |
+| `docs/specs/` | 機能ごとの仕様書と、番号を取る[機能の台帳](docs/specs/README.md) | その機能を作るとき、直すとき |
