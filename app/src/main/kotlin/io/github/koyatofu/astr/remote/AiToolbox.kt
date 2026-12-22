@@ -40,10 +40,12 @@ class AiToolbox @Inject constructor(
     private val quiet: QuietModeFeature,
     private val alarms: AlarmFeature,
     private val memory: MemoryTools,
+    private val speech: SpeechTool,
     private val clock: Clock,
     private val zone: Provider<ZoneId>
 ) {
-    val tools: List<LlmTool> = listOf(START_QUIET_MODE, START_TIMER, STOP_TIMER) + memory.tools
+    val tools: List<LlmTool> =
+        listOf(START_QUIET_MODE, START_TIMER, STOP_TIMER, speech.tool) + memory.tools
 
     /**
      * 道具を使い、結果の言葉を返す。知らない道具や、値がおかしいときも、言葉で返す。
@@ -55,6 +57,7 @@ class AiToolbox @Inject constructor(
             START_QUIET_MODE.name -> startQuietMode(call.input)
             START_TIMER.name -> startTimer(call.input)
             STOP_TIMER.name -> stopTimer(call.input)
+            speech.tool.name -> speech.run(call.input)
             else -> memory.run(call, answered) ?: "その道具はない: ${call.name}"
         }
     } catch (e: BadValue) {

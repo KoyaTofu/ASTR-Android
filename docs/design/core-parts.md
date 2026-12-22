@@ -94,4 +94,5 @@
 | Android のアラーム | `AlarmManagerWakeScheduler` |
 | スピーカーとバイブ | `AndroidAlarmRinger` |
 | Android の設定の画面 | `ConversationScreen` |
-| ブラウザ | `ConversationScreen`、`SettingsScreen` |
+| ブラウザ | `Links` |
+| クリップボード | `ApiKeyCard` |

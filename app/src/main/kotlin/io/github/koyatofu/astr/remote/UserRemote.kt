@@ -6,9 +6,13 @@ import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.arch.remote.Remote
 import io.github.koyatofu.astr.core.ai.ApiKey
 import io.github.koyatofu.astr.data.memory.MemoryCategory
+import io.github.koyatofu.astr.data.settings.PersonalityAnswers
+import io.github.koyatofu.astr.data.settings.TwinColor
+import io.github.koyatofu.astr.data.settings.TwinShape
 import io.github.koyatofu.astr.data.timetable.TimetableEntry
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.memory.MemoryFeature
+import io.github.koyatofu.astr.feature.profile.SpeechChange
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import java.time.LocalDate
@@ -44,6 +48,22 @@ class UserRemote @Inject constructor(
 
     suspend fun dismissBudgetNotice(): Receipt<Unit> =
         press("profile.dismiss_budget_notice") { profile.dismissBudgetNotice(it) }
+
+    suspend fun consent(): Receipt<Unit> = press("profile.consent") { profile.consent(it) }
+
+    /** 名前は利用者のことなので、呼び出しの記録には残さない。 */
+    suspend fun setTwin(name: String, color: TwinColor, shape: TwinShape): Receipt<Unit> =
+        press("profile.set_twin", color to shape) { profile.setTwin(it, name, color, shape) }
+
+    /** 文は利用者のことなので、呼び出しの記録には残さない。 */
+    suspend fun setSpeech(change: SpeechChange): Receipt<Unit> =
+        press("profile.set_speech", change.politeness) { profile.setSpeech(it, change) }
+
+    suspend fun answerPersonality(answers: PersonalityAnswers): Receipt<Unit> =
+        press("profile.answer_personality") { profile.answerPersonality(it, answers) }
+
+    suspend fun finishSetup(): Receipt<Unit> =
+        press("profile.finish_setup") { profile.finishSetup(it) }
 
     suspend fun stopTimer(id: Long): Receipt<Unit> =
         press("timer.stop", id) { alarms.stopTimer(it, id) }

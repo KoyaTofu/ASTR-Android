@@ -5,6 +5,7 @@ import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.settings.AstrSettings
+import io.github.koyatofu.astr.data.settings.PersonalityAnswers
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -21,7 +22,7 @@ import kotlinx.serialization.json.put
  * AI に送るものを、仕様書の 6 章の順に組み立てる部品。状態は持たない。
  *
  * 1. 双子への指示と道具の説明（毎回同じ。キャッシュの印を付ける）
- * 2. 覚えていること（覚えたり直したりしたときだけ変わる。キャッシュの印を付ける）
+ * 2. 双子の設定と、覚えていること（変えたときだけ変わる。キャッシュの印を付ける）
  * 3. 会話セッションの要約（まとめ直すときだけ変わる。キャッシュの印を付ける）
  * 4. 直近の往復（そのまま）
  * 5. 今の発言（キャッシュの印を付け、次の回に 4 と合わせて安く読めるようにする）
@@ -37,6 +38,7 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
      *
      * [history] は会話セッションの議事録で、最後の行が今の発言。
      * 要約済みの行、返事待ちの行、失敗した返事は送らない。
+     * 利用者の発言がまだ 1 つもなければ、最初のあいさつを頼む。
      * [situation] は、動いているタイマーなどの今の様子。[knowledge] は、ユーザーについて覚えていること。
      * 発言の頭に、発言した時刻を付ける。今の時刻を指示に入れると、毎回キャッシュが外れるため。
      */
@@ -52,15 +54,26 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
         model = settings.model,
         system = listOfNotNull(
             PromptBlock(INSTRUCTION, cached = true),
-            knowledge?.let { PromptBlock(it, cached = true) },
+            listOfNotNull(TwinPrompt.settings(settings.twin), knowledge)
+                .ifEmpty { null }
+                ?.let { PromptBlock(it.joinToString("\n\n"), cached = true) },
             session.summary?.let { PromptBlock("$SUMMARY_HEADER\n$it", cached = true) },
             PromptBlock(
-                listOfNotNull(if (inVoice) VOICE_MODE else TEXT_MODE, situation).joinToString("\n")
+                listOfNotNull(
+                    if (inVoice) VOICE_MODE else TEXT_MODE,
+                    situation,
+                    GREETING.takeIf { history.none { it.speaker == Speaker.USER } }
+                ).joinToString("\n")
             )
         ),
         messages = unsummarized(session, history)
             .filter { it.isSendable() }
             .map { LlmMessage(it.speaker.toRole(), it.sentText()) }
+            .let { sent ->
+                // AI への頼みは、利用者の文から始める決まりがある
+                val opened = sent.firstOrNull()?.role == LlmMessage.Role.USER
+                if (opened) sent else listOf(OPENING) + sent
+            }
             .let { sent ->
                 sent.dropLast(1) + listOfNotNull(sent.lastOrNull()?.copy(cached = true))
             },
@@ -105,6 +118,14 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
         )
     }
 
+    /** 性格の質問の答えを読んで、性格の土台を書くよう頼む中身を作る。 */
+    fun personalityRequest(model: String, answers: PersonalityAnswers): LlmRequest = LlmRequest(
+        model = model,
+        system = listOf(PromptBlock(PERSONALITY_INSTRUCTION)),
+        messages = listOf(LlmMessage(LlmMessage.Role.USER, TwinPrompt.answers(answers))),
+        maxTokens = PERSONALITY_MAX_TOKENS
+    )
+
     private fun Message.sentText(): String = when (speaker) {
         Speaker.USER ->
             "[${TIME.format(createdAt.toJavaInstant().atZone(zone.get()))}] $text"
@@ -130,7 +151,10 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
         const val END_CONVERSATION_NAME = "end_conversation"
 
         private const val INSTRUCTION =
-            "あなたは ASTR の双子です。ユーザーの対等な相棒として、標準的な話し方で話します。\n" +
+            "あなたは ASTR の双子です。ユーザーの対等な相棒として、標準的な話し方で話します。" +
+                "双子の設定があれば、その通りに話します。" +
+                "覚えていることと食い違ったら、双子の設定を使います。\n" +
+                "ユーザーと似ていても、少し違う視点を持ち、必要なときは自分の考えも伝えます。\n" +
                 "声の会話中は、1〜3 文くらいの短い返事にします。" +
                 "テキストの会話では、必要なら長く答えて構いません。\n" +
                 "ユーザーが「おやすみ」「またね」などで会話を終える意思を示したら、" +
@@ -141,6 +165,16 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
             "双子とユーザーの会話を、後で続きを話すために日本語で短くまとめます。" +
                 "決まったこと、約束、名前、数、気持ちを残し、あいさつは省きます。" +
                 "まとめた文だけを、500 字までで返します。"
+        private const val GREETING =
+            "これは、はじめての会話です。短く自己紹介をして、" +
+                "声でも文字でも話せることを伝え、相手のことを 1 つ聞きます。"
+        private val OPENING = LlmMessage(LlmMessage.Role.USER, "（はじめてアプリを開いた）")
+        private const val PERSONALITY_INSTRUCTION =
+            "ユーザーの相棒になる双子の性格を決めます。" +
+                "ユーザーの答えを読み、双子の考え方と返し方のくせを日本語で書きます。" +
+                "ユーザーと似ていても、少し違う視点を持つようにします。" +
+                "口調や方言には触れません。書いた文だけを、200 字くらいで返します。"
+        private const val PERSONALITY_MAX_TOKENS = 512
         private const val SUMMARY_MAX_TOKENS = 1_024
         private val TIME: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd(E) HH:mm", Locale.JAPAN)

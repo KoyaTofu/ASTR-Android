@@ -9,6 +9,7 @@ import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.core.time.toClockText
 import io.github.koyatofu.astr.core.voice.MicrophoneGate
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
+import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.alarm.Timer
 import io.github.koyatofu.astr.feature.memory.MemoryFeature
@@ -57,6 +58,7 @@ class ConversationViewModel @Inject constructor(
     memory: MemoryFeature,
     gate: MicrophoneGate,
     conversations: ConversationRepository,
+    settings: SettingsRepository,
     private val desk: TwinFrontDesk,
     private val clock: Clock,
     private val zone: Provider<ZoneId>,
@@ -77,6 +79,9 @@ class ConversationViewModel @Inject constructor(
                     ?: flowOf(emptyList())
             }
             .onEach { rows -> _uiState.update { it.copy(messages = rows) } }
+            .launchIn(viewModelScope)
+        settings.settings
+            .onEach { now -> _uiState.update { it.copy(twin = now.twin) } }
             .launchIn(viewModelScope)
         gate.state
             .onEach { inUse -> _uiState.update { it.copy(microphoneInUse = inUse) } }

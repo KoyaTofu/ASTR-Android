@@ -21,13 +21,13 @@
 | F-005 | ドル円レートを変える | `TwinProfileFeature` | [設定と API キー](../specs/profile-settings.md) | 作成済み |
 | F-006 | 目安額の知らせを出す | `TwinProfileFeature` | [会話の窓口係と進行役](../specs/conversation-desk.md) | 作成済み |
 | F-007 | 目安額の知らせを閉じる | `TwinProfileFeature` | [会話の窓口係と進行役](../specs/conversation-desk.md) | 作成済み |
-| F-008 | クラウドへの送信に同意する | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 未着手 |
-| F-009 | 双子の名前と象徴を決める | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 未着手 |
-| F-010 | 話し方を変える | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 未着手 |
-| F-011 | 性格の質問に答える | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 未着手 |
-| F-012 | 性格の土台を保存する | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 未着手 |
-| F-013 | はじめての設定を終える | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 未着手 |
-| F-014 | 最初のあいさつを済ませる | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 未着手 |
+| F-008 | クラウドへの送信に同意する | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 作成済み |
+| F-009 | 双子の名前と象徴を決める | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 作成済み |
+| F-010 | 話し方を変える | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 作成済み |
+| F-011 | 性格の質問に答える | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 作成済み |
+| F-012 | 性格の土台を保存する | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 作成済み |
+| F-013 | はじめての設定を終える | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 作成済み |
+| F-014 | 最初のあいさつを済ませる | `TwinProfileFeature` | [双子のプロフィール](../specs/twin-profile.md) | 作成済み |
 | F-015 | 聞かないモードを始める | `QuietModeFeature` | [聞かないモードと時間割](../specs/quiet-timetable.md) | 作成済み |
 | F-016 | 聞かないモードを解除する | `QuietModeFeature` | [聞かないモードと時間割](../specs/quiet-timetable.md) | 作成済み |
 | F-017 | 聞かないモードを今の時刻に合わせる | `QuietModeFeature` | [聞かないモードと時間割](../specs/quiet-timetable.md) | 作成済み |

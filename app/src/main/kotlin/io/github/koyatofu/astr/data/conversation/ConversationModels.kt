@@ -87,7 +87,7 @@ enum class InputKind { VOICE, TEXT }
  * 議事録の行の状態。
  *
  * 値の名前を文字で DB に保存する。名前を変えるときは移行が要る。
- * ConversationDao の SQL が `'PENDING'` と `'FAILED'` を文字で書いているので、名前を変えるときは合わせて直す。
+ * ConversationDao の SQL が値の名前を文字で書いているので、名前を変えるときは合わせて直す。
  */
 enum class MessageStatus {
     /** 返事待ち。起動時に残っていたら失敗で閉じる。 */

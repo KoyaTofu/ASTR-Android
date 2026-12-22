@@ -40,7 +40,9 @@ class DeskFixture(scope: CoroutineScope) {
     val rows get() = conversations.messages.value
     val replyId get() = checkNotNull(state.waiting).id
 
+    /** AI と話せるように、API キーと同意をそろえる。 */
     suspend fun saveKey() {
+        settings.update { it.copy(setup = it.setup.copy(consentedAt = clock.now())) }.getOrThrow()
         settings.saveApiKey("sk-ant-test-1234").getOrThrow()
     }
 }

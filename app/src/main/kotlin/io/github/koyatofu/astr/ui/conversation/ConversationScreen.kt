@@ -14,18 +14,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -56,7 +53,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,8 +68,12 @@ import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.frontdesk.Activity
 import io.github.koyatofu.astr.frontdesk.FrontDeskState
 import io.github.koyatofu.astr.frontdesk.Notice
+import io.github.koyatofu.astr.ui.VOICE_PERMISSIONS
+import io.github.koyatofu.astr.ui.rememberLinkOpener
 import io.github.koyatofu.astr.ui.theme.AstrColors
 import io.github.koyatofu.astr.ui.theme.AstrTheme
+import io.github.koyatofu.astr.ui.twin.color
+import io.github.koyatofu.astr.ui.twin.shape
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -182,11 +182,11 @@ fun ConversationScreen(
 ) {
     Surface(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.safeDrawingPadding()) {
-            Header(uiState.microphoneInUse, actions)
+            Header(uiState.twin.name, uiState.microphoneInUse, actions)
             Banners(uiState, actions)
             uiState.timers.forEach { TimerItem(it, actions.onStopTimer) }
             Bubbles(uiState.bubbles, actions.onRetry, Modifier.weight(1f))
-            Orb(uiState.desk, actions)
+            Orb(uiState.desk, uiState.twin, actions)
             InputRow(uiState.sentText, uiState.sending, actions)
             VoiceButtons(uiState.desk, actions)
         }
@@ -194,7 +194,7 @@ fun ConversationScreen(
 }
 
 @Composable
-private fun Header(microphoneInUse: Boolean, actions: ConversationActions) {
+private fun Header(name: String?, microphoneInUse: Boolean, actions: ConversationActions) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -202,8 +202,13 @@ private fun Header(microphoneInUse: Boolean, actions: ConversationActions) {
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.weight(1f))
+        Text(
+            name ?: stringResource(R.string.twin_title),
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
         if (microphoneInUse) {
             Text(
                 stringResource(R.string.conversation_mic_in_use),
@@ -386,16 +391,16 @@ private fun Notice.text(): Int = when (this) {
 
 @Composable
 private fun NoticeButton(notice: Notice, actions: ConversationActions) {
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
     val (text, onClick) = when (notice) {
         Notice.NO_API_KEY, Notice.API_KEY_REJECTED ->
             R.string.notice_open_settings to actions.onOpenSettings
 
         Notice.MIC_PERMISSION -> R.string.notice_allow to actions.onAllowMicrophone
 
-        Notice.NO_CREDIT -> R.string.notice_open_console to { uriHandler.openUri(BILLING_URL) }
+        Notice.NO_CREDIT -> R.string.notice_open_console to { openLink(BILLING_URL) }
 
-        Notice.SPEND_LIMIT -> R.string.notice_open_console to { uriHandler.openUri(LIMITS_URL) }
+        Notice.SPEND_LIMIT -> R.string.notice_open_console to { openLink(LIMITS_URL) }
 
         else -> return
     }
@@ -450,71 +455,6 @@ private fun BubbleRow(bubble: Bubble, onRetry: () -> Unit) {
 // endregion
 
 // region 話す
-
-@Composable
-private fun Orb(desk: FrontDeskState, actions: ConversationActions) {
-    val (label, color, dim) = when (desk.activity) {
-        Activity.IDLE ->
-            Triple(R.string.activity_idle, AstrColors.Idle, AstrColors.IdleDim)
-
-        Activity.LISTENING ->
-            Triple(R.string.activity_listening, AstrColors.Listening, AstrColors.ListeningDim)
-
-        Activity.THINKING ->
-            Triple(R.string.activity_thinking, AstrColors.Thinking, AstrColors.ThinkingDim)
-
-        Activity.SPEAKING ->
-            Triple(R.string.activity_speaking, AstrColors.Speaking, AstrColors.SpeakingDim)
-    }
-    val tap = when {
-        desk.activity == Activity.SPEAKING -> actions.onStopSpeaking
-        !desk.inVoice -> actions.onStartVoice
-        else -> null
-    }
-    val tapLabel = stringResource(
-        if (desk.activity == Activity.SPEAKING) {
-            R.string.conversation_stop
-        } else {
-            R.string.conversation_talk
-        }
-    )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(88.dp)
-                .background(dim, CircleShape)
-                .border(2.dp, color, CircleShape)
-                .clickable(enabled = tap != null, onClickLabel = tapLabel) { tap?.invoke() }
-        ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .background(color, CircleShape)
-            )
-        }
-        Text(
-            stringResource(label),
-            color = if (desk.activity == Activity.IDLE) AstrColors.Muted else color,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-        desk.hearing?.let {
-            Text(
-                it,
-                color = AstrColors.Muted,
-                maxLines = 2,
-                overflow = TextOverflow.StartEllipsis,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
-            )
-        }
-    }
-}
 
 @Composable
 private fun InputRow(sentText: String?, sending: Boolean, actions: ConversationActions) {
@@ -584,14 +524,6 @@ private val QUIET_LENGTHS = listOf(
     R.string.quiet_length_1_hour to 1.hours,
     R.string.quiet_length_3_hours to 3.hours
 )
-
-/** 声で話すときに聞く権限。通知は、断られても話せる。 */
-private val VOICE_PERMISSIONS =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
-    } else {
-        arrayOf(Manifest.permission.RECORD_AUDIO)
-    }
 
 @Preview
 @Composable

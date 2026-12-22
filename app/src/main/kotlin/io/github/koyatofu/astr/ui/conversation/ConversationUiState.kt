@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.ui.conversation
 import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
+import io.github.koyatofu.astr.data.settings.TwinProfile
 import io.github.koyatofu.astr.feature.memory.PendingForget
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.frontdesk.FrontDeskState
@@ -11,6 +12,8 @@ import io.github.koyatofu.astr.frontdesk.FrontDeskState
 data class ConversationUiState(
     val desk: FrontDeskState = FrontDeskState(),
     val messages: List<Message> = emptyList(),
+    /** 名前と象徴を出すための、双子の設定。 */
+    val twin: TwinProfile = TwinProfile(),
     /** マイクが開いている。 */
     val microphoneInUse: Boolean = false,
     val budgetNotice: BudgetNotice? = null,

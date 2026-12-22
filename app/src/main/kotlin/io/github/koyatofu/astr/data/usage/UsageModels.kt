@@ -24,7 +24,7 @@ data class TokenCounts(
  *
  * 値の名前を文字で DB に保存する。名前を変えるときは移行が要る。
  */
-enum class UsagePurpose { CONVERSATION, SUMMARY }
+enum class UsagePurpose { CONVERSATION, SUMMARY, PERSONALITY }
 
 /**
  * ある時刻以後の使用量の合計。

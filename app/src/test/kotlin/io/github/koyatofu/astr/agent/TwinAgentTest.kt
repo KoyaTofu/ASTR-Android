@@ -56,6 +56,7 @@ class TwinAgentTest {
             f.settings,
             UsageMeter(usage, f.settings, f.clock) { f.zone },
             remotes.toolbox,
+            remotes.ai,
             scope
         )
     }
