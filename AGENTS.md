@@ -42,6 +42,7 @@ ASTR は AI と意思疎通するためのアプリ。名前は Artificial Symbo
 6. **マージを分ける**: 画面のない PR は、CI とレビュー役が通ればエージェントがマージする。画面や動きが変わる PR は、人が実機で確かめて OK を出してからマージする。アプリ全体の 5 つの文書、保存データの形、権限、新しいライブラリ、お金に関わる変更は、認識合わせシートか PR で人の OK を得てからマージする。
 7. **人間が行う操作**: リリース、署名鍵、ストアに関わる操作は人間が行う。
 
+- 機能、コア部品、ユースケースを足したり変えたりしたら、`docs/design/ledger.md`（台帳）も同じ PR で直す。
 - 言葉は `docs/rules/glossary.md` の意味で使う。新しい言葉は認識合わせシートで示し、決まったら用語集に足す。
 - 人の指摘は、用語集、指示ファイルや `docs/rules/data-tables.md` などの決まり、`docs/adr/` の判断の記録のどれかに残す。
 - 役割ごとにエージェントを分けない（PM・設計・実装・QA など）。サブエージェントは、広い検索や長いログの処理、独立した作業の並列実行、独立したレビューにだけ使う。
@@ -67,8 +68,9 @@ ASTR は AI と意思疎通するためのアプリ。名前は Artificial Symbo
 | 端末テスト（要エミュレータ） | `./gradlew connectedDebugAndroidTest` |
 | Lint | `./gradlew lintDebug` |
 | 書式チェック / 自動整形 | `./gradlew ktlintCheck` / `./gradlew ktlintFormat` |
+| 台帳の対応チェック | `python3 scripts/check_ledger.py` |
 
-完了前に `./gradlew assembleDebug testDebugUnitTest lintDebug ktlintCheck` を通す。CI（`.github/workflows/ci.yml`）も PR ごとに同じコマンドを実行する。
+完了前に `./gradlew assembleDebug testDebugUnitTest lintDebug ktlintCheck` と `python3 scripts/check_ledger.py` を通す。CI（`.github/workflows/ci.yml`）も PR ごとに同じコマンドを実行する。
 
 - Android Lint の警告と Kotlin コンパイラの警告はエラーとして扱われる。`@Suppress`、`tools:ignore`、Lint のベースラインで黙らせず、原因を直す。どうしても抑制するときは理由をコメントと PR に書く。
 

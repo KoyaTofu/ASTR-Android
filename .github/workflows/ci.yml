@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: 台帳の対応を確かめる
+        run: python3 scripts/check_ledger.py
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
