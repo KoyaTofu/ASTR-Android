@@ -117,5 +117,18 @@ class EventWatcherTest {
         assertTrue(events.showBudgetNotice(month, 50) is Receipt.Rejected)
     }
 
+    /**
+     * 番号：TEST-CONV-24
+     * 確かめること：知らせた年月を保存できなければ、知らせないこと。
+     * 成功の条件：受付票が「失敗した」になり、知らせは出ない。
+     */
+    @Test
+    fun showBudgetNotice_storageFailure_showsNothing() = runTest {
+        settings.failWrites = true
+
+        assertTrue(events.showBudgetNotice(YearMonth.of(2027, 1), 80) is Receipt.Failed)
+        assertNull(feature.state.budgetNotice)
+    }
+
     // endregion
 }

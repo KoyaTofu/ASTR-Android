@@ -11,7 +11,9 @@ import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -188,6 +190,23 @@ class TwinFrontDeskTest {
         assertFalse(f.state.inVoice)
     }
 
+    /**
+     * 番号：TEST-CONV-32
+     * 確かめること：10 秒たつ前に入力欄を空にすると、そこから 10 秒を数え直すこと。
+     * 成功の条件：9 秒で空にすると、19 秒までは聞き続ける。
+     */
+    @Test
+    fun draftCleared_beforeLimit_restartsCount() = deskTest {
+        desk.startVoice()
+        desk.setDraftPresent(true)
+        pass(9.0)
+        desk.setDraftPresent(false)
+        pass(9.9)
+        assertTrue(f.ears.open)
+        pass(0.2)
+        assertFalse(f.state.inVoice)
+    }
+
     // endregion
 
     // region 文字の発言
@@ -306,6 +325,32 @@ class TwinFrontDeskTest {
         desk.addSentence(f.replyId, "なに？")
         desk.finishReply(f.replyId)
         assertTrue(desk.retryLast() is Receipt.Rejected)
+    }
+
+    /**
+     * 番号：TEST-CONV-55
+     * 確かめること：聞き取り中、ネットなし、API キーなしでも、「もう一度送る」が決まりどおり動くこと。
+     * 成功の条件：聞くのをやめて待ち、ネットがなければすぐ予備の文、API キーがなければ断って案内を出す。
+     */
+    @Test
+    fun retryLast_followsConversationRules() = deskTest {
+        f.network.isOnline.value = false
+        desk.send("聞いて")
+        assertEquals(Receipt.Done(Unit), desk.retryLast())
+        assertEquals(FailureCause.NO_NETWORK, f.rows.last().failure)
+        assertEquals(3, f.rows.size)
+
+        f.network.isOnline.value = true
+        desk.startVoice()
+        test.runCurrent()
+        desk.retryLast()
+        assertFalse(f.ears.open)
+        assertEquals(Activity.THINKING, f.state.activity)
+        desk.failReply(f.replyId, FailureCause.UNAVAILABLE)
+
+        f.settings.failReadApiKey = true
+        assertTrue(desk.retryLast() is Receipt.Rejected)
+        assertEquals(Notice.NO_API_KEY, f.state.notice)
     }
 
     // endregion
@@ -632,6 +677,31 @@ class TwinFrontDeskTest {
         assertFalse(f.ears.open)
     }
 
+    /**
+     * 番号：TEST-CONV-52
+     * 確かめること：窓口係が保存を待っている間でも、聞かないモードで声がすぐ止まること。
+     * 成功の条件：鍵が空く前に読み上げが止まり、その後の文も予備の文も読まれない。
+     */
+    @Test
+    fun quietMode_whileStoring_stopsMouthAtOnce() = deskTest {
+        val id = talk()
+        f.mouth.duration = 5.seconds
+        desk.addSentence(id, "長い文。")
+        test.runCurrent()
+        f.conversations.writeDelay = 4.seconds
+        val finishing = test.async { desk.finishReply(id) }
+        test.runCurrent()
+        f.mode.set(AstrMode.QUIET)
+        test.runCurrent()
+        assertFalse(f.mouth.speaking)
+
+        pass(10.0)
+        finishing.await()
+        assertEquals(1, f.mouth.started.size)
+        assertEquals(emptyList<String>(), f.mouth.spoken)
+        assertFalse(f.state.inVoice)
+    }
+
     // endregion
 
     // region 部品の失敗
@@ -707,6 +777,81 @@ class TwinFrontDeskTest {
         assertNull(f.state.waiting)
         assertEquals(Notice.STORAGE_FAILED, f.state.notice)
         assertFalse(f.ears.open)
+    }
+
+    /**
+     * 番号：TEST-CONV-62
+     * 確かめること：話している途中で入力欄を空にしても、15 秒の打ち切りが残ること。
+     * 成功の条件：最後に聞こえてから 15 秒で声の会話が終わる。
+     */
+    @Test
+    fun draftClearedWhileHearing_keepsStuckLimit() = deskTest {
+        desk.startVoice()
+        desk.setDraftPresent(true)
+        pass(11.0)
+        hear(Heard.Partial("えっと"))
+        desk.setDraftPresent(false)
+        pass(15.1)
+
+        assertFalse(f.ears.open)
+        assertEquals(Notice.MIC_UNAVAILABLE, f.state.notice)
+    }
+
+    /**
+     * 番号：TEST-CONV-64
+     * 確かめること：返事を議事録に残せなくても、届いた文字が見えたままになること。
+     * 成功の条件：残せなかった返事が状態に出て、次の発言で消える。
+     */
+    @Test
+    fun replyNotStored_staysInState() = deskTest {
+        desk.send("聞いて")
+        desk.addSentence(f.replyId, "答えだよ。")
+        f.conversations.failWrites = true
+        desk.finishReply(f.replyId)
+        assertEquals("答えだよ。", f.state.unsavedReply)
+        assertEquals(Notice.STORAGE_FAILED, f.state.notice)
+
+        f.conversations.failWrites = false
+        desk.send("次")
+        assertNull(f.state.unsavedReply)
+        assertNull(f.state.notice)
+    }
+
+    /**
+     * 番号：TEST-CONV-64
+     * 確かめること：会話を開く、片付ける、要約を残すときに保存できなければ、「失敗した」が返ること。
+     * 成功の条件：3 つとも Failed になり、要約の失敗では声の会話が続く。
+     */
+    @Test
+    fun openRecoverSummary_storageFailure_fails() = deskTest {
+        desk.startVoice()
+        test.runCurrent()
+        f.conversations.failWrites = true
+
+        assertTrue(desk.saveSummary(1, "要約", 1) is Receipt.Failed)
+        assertTrue(f.ears.open)
+        assertTrue(desk.recover() is Receipt.Failed)
+        assertTrue(desk.open() is Receipt.Failed)
+        assertEquals(Notice.STORAGE_FAILED, f.state.notice)
+    }
+
+    /**
+     * 番号：TEST-CONV-66
+     * 確かめること：前の仕事が終わらないとき、10 秒待って断ること。
+     * 成功の条件：保存を待つ仕事が続く間は「断った」になり、終わればまた受け付ける。
+     */
+    @Test
+    fun busyDesk_rejectsAfterTenSeconds() = deskTest {
+        f.conversations.writeDelay = 4.seconds
+        val sending = test.async { desk.send("遅い") }
+        test.runCurrent()
+        val ending = test.async { desk.endVoice() }
+        pass(10.1)
+        assertEquals(Receipt.Rejected("実行中"), ending.await())
+
+        assertEquals(Receipt.Done(Unit), sending.await())
+        f.conversations.writeDelay = 0.seconds
+        assertEquals(Receipt.Rejected("声の会話中でない"), desk.endVoice())
     }
 
     // endregion

@@ -18,7 +18,9 @@ data class FrontDeskState(
     /** 聞き取っている途中の文字。議事録には残さない。 */
     val hearing: String? = null,
     /** 開いている会話セッション。 */
-    val sessionId: Long? = null
+    val sessionId: Long? = null,
+    /** 議事録に残せなかった返事。次の発言まで、画面にだけ出しておく。 */
+    val unsavedReply: String? = null
 )
 
 /** 動作状態。双子が今何をしているか。 */

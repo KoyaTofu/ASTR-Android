@@ -18,6 +18,7 @@ import io.github.koyatofu.astr.frontdesk.DeskFixture
 import io.github.koyatofu.astr.remote.AiToolbox
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -129,6 +130,22 @@ class TwinAgentTest {
         runCurrent()
         assertTrue(stopped is CancellationException)
         assertEquals(FailureCause.DEADLINE, x.f.rows.last().failure)
+    }
+
+    /**
+     * 番号：TEST-CONV-67
+     * 確かめること：使用量の記録が遅くても、返事を待たせないこと。
+     * 成功の条件：記録に 1 分かかっても、最後の文まですぐ届いて返事が終わる。
+     */
+    @Test
+    fun slowUsageRecord_doesNotDelayReply() = agentTest { x ->
+        x.usage.writeDelay = 1.minutes
+        x.llm.replies += says("すぐ届くよ。")
+        x.f.desk.send("聞いて")
+        runCurrent()
+
+        assertEquals("すぐ届くよ。", x.f.rows.last().text)
+        assertEquals(MessageStatus.OK, x.f.rows.last().status)
     }
 
     // endregion

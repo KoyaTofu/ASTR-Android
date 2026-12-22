@@ -1,7 +1,9 @@
 package io.github.koyatofu.astr.data.conversation
 
 import java.time.LocalDate
+import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -11,6 +13,9 @@ class FakeConversationRepository : ConversationRepository {
     val sessions = MutableStateFlow<List<ChatSession>>(emptyList())
     val messages = MutableStateFlow<List<Message>>(emptyList())
     var failWrites = false
+
+    /** 書き込みにかかる時間。 */
+    var writeDelay: Duration = Duration.ZERO
 
     override suspend fun currentSession(sessionDate: LocalDate): Result<ChatSession> = write {
         sessions.value.lastOrNull { it.sessionDate == sessionDate }
@@ -77,10 +82,13 @@ class FakeConversationRepository : ConversationRepository {
             pending
         }
 
-    private fun <T> write(block: () -> T): Result<T> = if (failWrites) {
-        Result.failure(IllegalStateException("書き込みに失敗した（テスト）"))
-    } else {
-        Result.success(block())
+    private suspend fun <T> write(block: () -> T): Result<T> {
+        delay(writeDelay)
+        return if (failWrites) {
+            Result.failure(IllegalStateException("書き込みに失敗した（テスト）"))
+        } else {
+            Result.success(block())
+        }
     }
 
     private companion object {

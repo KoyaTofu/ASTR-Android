@@ -15,7 +15,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -107,6 +109,31 @@ class StateWatcherTest {
 
         assertEquals(2, reported.size)
         assertEquals(listOf(3), seen)
+    }
+
+    /**
+     * 番号：TEST-ARCH-19
+     * 確かめること：見ている流れそのものが失敗しても、見張りが止まらないこと。
+     * 成功の条件：失敗が報告され、10 秒後に見直して値が届く。
+     */
+    @Test
+    fun failingFlow_isWatchedAgain() = runTest {
+        var tries = 0
+        val seen = mutableListOf<Int>()
+        val source = flow {
+            check(++tries > 1) { "読めない（テスト）" }
+            emit(tries)
+        }
+        object : StateWatcher<Remote>(eventA, watcherScope(), { reported += it }) {
+            override fun start() {
+                watch(source) { seen += it }
+            }
+        }.start()
+        runCurrent()
+        assertEquals(1, reported.size)
+
+        advanceTimeBy(10_001)
+        assertEquals(listOf(2), seen)
     }
 
     // endregion

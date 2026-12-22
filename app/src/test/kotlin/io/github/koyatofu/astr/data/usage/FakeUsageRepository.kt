@@ -1,6 +1,8 @@
 package io.github.koyatofu.astr.data.usage
 
+import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -13,7 +15,11 @@ class FakeUsageRepository : UsageRepository {
     /** 記録された使用量。古い順。 */
     val records: List<UsageRecord> get() = rows.value
 
+    /** 書き込みにかかる時間。 */
+    var writeDelay: Duration = Duration.ZERO
+
     override suspend fun add(record: UsageRecord): Result<Unit> {
+        delay(writeDelay)
         rows.update { it + record }
         return Result.success(Unit)
     }

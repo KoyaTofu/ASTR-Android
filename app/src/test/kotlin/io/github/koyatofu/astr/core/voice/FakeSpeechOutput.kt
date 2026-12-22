@@ -8,13 +8,22 @@ import kotlinx.coroutines.delay
 class FakeSpeechOutput : SpeechOutput {
     var duration: Duration = 1.seconds
     var fail = false
+
+    /** 今、音が鳴っているか。 */
+    var speaking = false
+        private set
     val started = mutableListOf<String>()
     val spoken = mutableListOf<String>()
 
     override suspend fun speak(text: String): Result<Unit> {
         started += text
         if (fail) return Result.failure(IllegalStateException("声が出ない（テスト）"))
-        delay(duration)
+        speaking = true
+        try {
+            delay(duration)
+        } finally {
+            speaking = false
+        }
         spoken += text
         return Result.success(Unit)
     }

@@ -31,6 +31,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaInstant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,7 +40,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -77,6 +82,7 @@ class TwinFrontDesk @Inject constructor(
     private var sleepIntent: Boolean? = null
     private var hearing: String? = null
     private var sessionId: Long? = null
+    private var unsaved: String? = null
 
     // 声を止めた返事の続きは、文字だけ受け取る
     private var muted = false
@@ -87,7 +93,9 @@ class TwinFrontDesk @Inject constructor(
 
     private var listenJob: Job? = null
     private var silence: Timer? = null
-    private var silenceOver = false
+
+    // 閉じ終わるのを待ってから次を開けるための、最後に聞いた係
+    private var lastListen: Job? = null
     private var speakJob: Job? = null
     private val speakQueue = ArrayDeque<String>()
     private var sentenceDeadline: Timer? = null
@@ -169,6 +177,7 @@ class TwinFrontDesk @Inject constructor(
         }
         notice = null
         if (!hasApiKey()) return@act rejected(Notice.NO_API_KEY, "API キーがない")
+        unsaved = null
         stopHearing()
         stopVoice()
         waitForReply(session)
@@ -179,7 +188,8 @@ class TwinFrontDesk @Inject constructor(
         act {
             if (draftPresent != present) {
                 draftPresent = present
-                if (!present && silenceOver && listenJob != null) startSilence()
+                // 話している途中なら、黙ったときの時計をそのままにする
+                if (!present && listenJob != null && hearing == null) startSilence()
             }
             Receipt.Done(Unit)
         }
@@ -257,6 +267,8 @@ class TwinFrontDesk @Inject constructor(
     private suspend fun addUtterance(text: String, input: InputKind): Receipt<Unit> {
         stopHearing()
         stopVoice()
+        notice = null
+        unsaved = null
         waiting?.let { supersede(it) }
         sleepIntent = null
         leaveAfterReply = false
@@ -321,7 +333,10 @@ class TwinFrontDesk @Inject constructor(
         waiting = null
         // 残せなくても会話は続ける。行は次の起動で片付く
         stored { conversations.finishReply(reply.id, finished) }
-            .onFailure { notice = Notice.STORAGE_FAILED }
+            .onFailure {
+                notice = Notice.STORAGE_FAILED
+                unsaved = finished.text
+            }
     }
 
     private fun watchSentence(id: Long, limit: Duration) {
@@ -352,8 +367,10 @@ class TwinFrontDesk @Inject constructor(
         hearingProblem()?.let { return leaveVoice(Notice.of(it)) }
         hearing = null
         startSilence()
-        listenJob = scope.launch {
+        val previous = lastListen
+        val job = scope.launch {
             val me = currentCoroutineContext()[Job]
+            previous?.join()
             while (true) {
                 val end = ears.listen()
                     .onEach { if (it is Heard.Partial) heardPartial(me, it.text) }
@@ -366,6 +383,8 @@ class TwinFrontDesk @Inject constructor(
                 delay(RELISTEN_DELAY)
             }
         }
+        listenJob = job
+        lastListen = job
     }
 
     private suspend fun heardPartial(me: Job?, text: String) = lock.withLock {
@@ -401,11 +420,11 @@ class TwinFrontDesk @Inject constructor(
     }
 
     private suspend fun startSilence() {
-        silenceOver = false
         silence?.cancel()
         silence = after(config().listenSilenceTimeout) {
             if (listenJob != null && hearing == null) {
-                if (draftPresent) silenceOver = true else leaveVoice()
+                // 送っていない文字がある間は聞き続け、欄が空になったら数え直す
+                if (!draftPresent) leaveVoice()
             }
         }
     }
@@ -415,7 +434,6 @@ class TwinFrontDesk @Inject constructor(
         listenJob?.cancel()
         listenJob = null
         hearing = null
-        silenceOver = false
     }
 
     // endregion
@@ -423,6 +441,7 @@ class TwinFrontDesk @Inject constructor(
     // region 話す（lock の中で呼ぶ）
 
     private fun say(sentence: String) {
+        if (mode.state.value != AstrMode.NORMAL) return
         speakQueue += spokenForm(sentence) ?: return
         if (speakJob != null) return
         speakJob = scope.launch {
@@ -437,8 +456,7 @@ class TwinFrontDesk @Inject constructor(
                         return@launch
                     }
                 }
-                val limit = SPEAK_START + SPEAK_PER_CHAR * next.length
-                val spoken = withTimeoutOrNull(limit) { mouth.speak(next) }
+                val spoken = speak(next)
                 if (spoken == null || spoken.isFailure) {
                     lock.withLock {
                         if (speakJob === me) notice = Notice.VOICE_OUTPUT_FAILED
@@ -448,6 +466,18 @@ class TwinFrontDesk @Inject constructor(
             }
         }
     }
+
+    // 聞かないモードになったら、鍵が空くのを待たずに、ここで音を止める
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun speak(text: String): Result<Unit>? =
+        withTimeoutOrNull(SPEAK_START + SPEAK_PER_CHAR * text.length) {
+            mode.state.map { it == AstrMode.NORMAL }
+                .distinctUntilChanged()
+                .mapLatest { allowed ->
+                    if (allowed) mouth.speak(text) else Result.success(Unit)
+                }
+                .first()
+        }
 
     private fun stopVoice() {
         speakQueue.clear()
@@ -537,7 +567,8 @@ class TwinFrontDesk @Inject constructor(
             aiTrouble = troubles >= TROUBLE_LIMIT,
             sleepIntent = sleepIntent,
             hearing = hearing,
-            sessionId = sessionId
+            sessionId = sessionId,
+            unsavedReply = unsaved
         )
     }
 
@@ -545,8 +576,10 @@ class TwinFrontDesk @Inject constructor(
         withTimeoutOrNull(STORE_LIMIT) { block() }
             ?: Result.failure(IllegalStateException("端末の保存先が $STORE_LIMIT で返らない"))
 
-    private suspend fun config(): AstrSettings =
-        withTimeoutOrNull(STORE_LIMIT) { settings.settings.first() } ?: AstrSettings()
+    private suspend fun config(): AstrSettings = withTimeoutOrNull(STORE_LIMIT) {
+        // 読めなければ、初期値で続ける
+        settings.settings.catch { emit(AstrSettings()) }.first()
+    } ?: AstrSettings()
 
     private suspend fun hasApiKey(): Boolean = stored { settings.readApiKey() }.getOrNull() != null
 

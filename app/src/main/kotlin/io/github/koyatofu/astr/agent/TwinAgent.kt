@@ -159,7 +159,7 @@ class TwinAgent @Inject constructor(
 
                 is LlmEvent.ToolCall -> calls += event
 
-                is LlmEvent.Completed -> usage.record(purpose, request.model, event.tokens)
+                is LlmEvent.Completed -> record(purpose, request.model, event)
 
                 is LlmEvent.Failed -> failure = event.failure
             }
@@ -169,6 +169,17 @@ class TwinAgent @Inject constructor(
     }
 
     // endregion
+
+    // 書き込みが遅くても、記録できなくても、返事は待たせない
+    private fun record(purpose: UsagePurpose, model: String, done: LlmEvent.Completed) {
+        scope.launch {
+            try {
+                usage.record(purpose, model, done.tokens)
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
 
     // region 要約
 
