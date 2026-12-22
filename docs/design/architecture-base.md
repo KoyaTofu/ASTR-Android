@@ -267,7 +267,7 @@ Android の Service や BroadcastReceiver は、Android のクラスを継承す
 
 ### テストで確かめること
 
-土台のテストで確かめる項目です。テストコードの各テストのコメントに、同じ番号を書きます。番号の付け方は[テストの方針](testing.md)に従います。
+土台のテストで確かめる項目です。テストコードの各テストのコメントに、同じ番号を書きます。番号の付け方は[テストの方針](../rules/testing.md)に従います。
 
 TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TEST-ARCH-08 以降は、3 章の土台が約束するほかの振る舞いです。
 
@@ -336,7 +336,7 @@ flowchart TD
 
 ### 層ごとのクラス
 
-括弧の中の番号は、[機能一覧](features.md)の機能（F）と部品（C）の番号です。
+括弧の中の番号は、[ユースケース一覧](usecases.md)のユースケース（UC）と部品（C）の番号です。
 
 | 層 | クラス | 役割 |
 | --- | --- | --- |
@@ -347,11 +347,11 @@ flowchart TD
 | 呼び出し元 | EventWatcher | 状態の変化を見張り、機能を連動させる。返事待ちの締め切りも見る |
 | リモコン | UserRemote / AiRemote / EventRemote | 呼び出し元の種類ごとの入口。AiRemote は LLM に渡す道具の説明も作る |
 | リモコン | Caller / Receipt / CallLog | 呼び出し元の種類、受付票、直近の呼び出しの記録 |
-| 機能 | ConversationFeature | 発言と返事を会話の状態に載せる。読み上げと会話の終わりも扱う（F1） |
-| 機能 | QuietModeFeature | 聞かないモードの開始・終了・時間割（F6） |
-| 機能 | AlarmFeature | アラーム、タイマー、この日だけの変更、あいさつの差し替え（F5） |
-| 機能 | MemoryFeature | 記憶の保存・検索・修正・削除と、その確認待ち（F4） |
-| 機能 | TwinProfileFeature | 双子の名前・象徴・話し方と、初回の設定（F2、F3） |
+| 機能 | ConversationFeature | 発言と返事を会話の状態に載せる。読み上げと会話の終わりも扱う（UC1） |
+| 機能 | QuietModeFeature | 聞かないモードの開始・終了・時間割（UC6） |
+| 機能 | AlarmFeature | アラーム、タイマー、この日だけの変更、あいさつの差し替え（UC5） |
+| 機能 | MemoryFeature | 記憶の保存・検索・修正・削除と、その確認待ち（UC4） |
+| 機能 | TwinProfileFeature | 双子の名前・象徴・話し方と、初回の設定（UC2、UC3） |
 | 部品 | LlmClient / PromptBuilder | LLM を呼ぶ。双子への指示を組み立てる（C1-1、C1-2）。LlmClient は後で端末内の AI に差し替えられるようにする |
 | 部品 | SpeechToText / SpeechOutput | 声を文字に、文字を声にする。音の出口も持つ（C2-1〜C2-3、C2-5） |
 | 部品 | MicrophoneGate | マイクを開けられる唯一の場所。モードを直接見て、聞かないモード中は開かない（C2-4） |
