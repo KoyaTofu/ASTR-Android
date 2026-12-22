@@ -126,6 +126,8 @@ class AiRemote(private val quietMode: QuietModeFeature, log: CallLog, clock: Clo
 
 機能は、呼び出しを 1 つずつ処理します。仕事中に来た呼び出しは、`waitTimeout` だけ待っても空かなければ断ります。下書きの状態で処理し、「実行した」のときだけ本物の状態に反映します。途中で失敗しても、状態が中途半端に残りません。
 
+例外は、`publish()` で出した途中の状態です。待っている間の「確認中」や、使えなかった原因のように、終わる前や失敗でも見せたいときにだけ使います。失敗したら、最後に `publish()` した状態が残ります。`publish()` で「〇〇中」を出した機能は、どう終わっても `finally` で元に戻します。
+
 ```kotlin
 // arch/feature/Feature.kt　機能の土台
 abstract class Feature<S>(
@@ -159,7 +161,7 @@ abstract class Feature<S>(
             return withContext(Holding.add(coroutineContext, this)) {
                 forgetOld()
                 policy.check(call, recent)?.let { return@withContext it }
-                val draft = Draft(_changes.value.state)
+                val draft = Draft(_changes.value.state) { commit(it, call) }
                 val receipt = try {
                     withTimeout(policy.timeout) { draft.body() }
                 } catch (e: TimeoutCancellationException) {
@@ -172,10 +174,7 @@ abstract class Feature<S>(
                     Receipt.Failed(e)
                 }
                 if (receipt is Receipt.Done) {
-                    // 状態が本当に変わったときだけ知らせる
-                    if (draft.state != _changes.value.state) {
-                        _changes.value = Change(draft.state, cause = call)
-                    }
+                    commit(draft.state, call)
                     recent.addLast(call)
                 }
                 receipt
@@ -183,6 +182,11 @@ abstract class Feature<S>(
         } finally {
             if (locked) mutex.unlock()
         }
+    }
+
+    // 状態が本当に変わったときだけ知らせる
+    private fun commit(state: S, call: Call) {
+        if (state != _changes.value.state) _changes.value = Change(state, cause = call)
     }
 
     // 決まりの判定に要る分だけ残す
@@ -209,7 +213,7 @@ abstract class Feature<S>(
 
 アラームと時間割の機能、聞かないモードの機能、窓口係は、`waitTimeout` を 10 秒にします。前の仕事の上限（5 秒）より長いので、前の仕事が 1 つなら断られません。それでも断られたら、押した側がもう一度押します。
 
-双子の設定の機能は、API キーの確認に 10 秒まで待つので、`timeout` を 15 秒にします。今のコードは 20 秒と 30 秒で、確かめられなくても「実行した」を返します。土台のコードを直す PR で合わせます。土台は失敗のとき状態を変えないので、使えなかった原因を状態に載せる方法も、その PR の前に決めます。
+双子の設定の機能は、API キーの確認に 10 秒まで待つので、`timeout` を 15 秒にします。今のコードは 20 秒と 30 秒で、確かめられなくても「実行した」を返します。土台のコードを直す PR で合わせます。使えなかった原因は、`publish()` で状態に出してから「失敗した」を返します。
 
 CallLog の件数の上限と、連鎖の深さの上限（`MAX_CHAIN`）は、アプリ全体で 1 つです。CallLog の上限は、Hilt で作るときに渡します。
 
@@ -285,7 +289,7 @@ Android の Service や BroadcastReceiver は、Android のクラスを継承す
 
 土台のテストで確かめる項目です。テストコードの各テストのコメントに、同じ番号を書きます。番号の付け方は[テストの方針](../rules/testing.md)に従います。
 
-TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TEST-ARCH-08 以降は、3 章の土台が約束するほかの振る舞いです。TEST-ARCH-15〜17 は、土台のコードを直す PR で足します。
+TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TEST-ARCH-08 以降は、3 章の土台が約束するほかの振る舞いです。TEST-ARCH-15〜18 は、土台のコードを直す PR で足します。
 
 | 番号 | 確かめること |
 | --- | --- |
@@ -294,9 +298,9 @@ TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TE
 | TEST-ARCH-03 | 見張り同士が呼び合っても、連鎖の深さの上限で止まる |
 | TEST-ARCH-04 | 見張りの中で例外が出ても、次の変化でまた動く |
 | TEST-ARCH-05 | 機能の中から同じ機能を呼んでも止まらず、失敗が返る |
-| TEST-ARCH-06 | 処理が時間の上限を超えたら、状態を変えずに失敗が返る |
+| TEST-ARCH-06 | 処理が時間の上限を超えたら、`publish()` していない変更を捨てて失敗が返る |
 | TEST-ARCH-07 | 中身の変わらない「実行した」では、`changes` が変わらず、見張りが動かない |
-| TEST-ARCH-08 | 「実行した」のときだけ状態に反映し、失敗したら状態を変えない |
+| TEST-ARCH-08 | 「実行した」のときだけ状態に反映し、失敗したら `publish()` していない変更を捨てる |
 | TEST-ARCH-09 | 同時に呼ばれても、中で混ざらず 1 つずつ処理する |
 | TEST-ARCH-10 | 本当のキャンセルは通し、部品から漏れたキャンセルは「失敗した」にする |
 | TEST-ARCH-11 | リモコンは、呼び出し元の種類を付けて機能を呼び、例外も含めて受付票を記録する |
@@ -306,6 +310,7 @@ TEST-ARCH-01〜07 は、上の弱点への対策を確かめるものです。TE
 | TEST-ARCH-15 | 仕事中に来た呼び出しは、`waitTimeout` を過ぎたら「断った」になり、状態を変えない |
 | TEST-ARCH-16 | `waitTimeout` の間に前の仕事が終われば、断られずに実行される |
 | TEST-ARCH-17 | 待つ締め切りと鍵の受け取りが重なっても、次の呼び出しが動く |
+| TEST-ARCH-18 | `publish()` した状態は、処理の途中で見え、その後に失敗しても残る |
 
 ## 5. ASTR で継承して作るクラス
 
