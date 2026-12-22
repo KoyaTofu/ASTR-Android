@@ -31,4 +31,7 @@ class UserRemote @Inject constructor(
 
     suspend fun setUsdJpyRate(rate: Int): Receipt<Unit> =
         press("profile.set_usd_jpy_rate", rate) { profile.setUsdJpyRate(it, rate) }
+
+    suspend fun dismissBudgetNotice(): Receipt<Unit> =
+        press("profile.dismiss_budget_notice") { profile.dismissBudgetNotice(it) }
 }

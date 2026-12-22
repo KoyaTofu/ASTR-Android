@@ -105,13 +105,13 @@ class AnthropicLlmClientTest {
     /**
      * 番号：TEST-CONV-16
      * 確かめること：道具の呼び出しを、分けて届いた入力をつなげて渡すこと。
-     * 成功の条件：道具の名前と、つなげた入力が届く。
+     * 成功の条件：道具の番号と名前と、つなげた入力が届く。
      */
     @Test
     fun stream_toolUse_emitsToolCallWithJoinedInput() = runTest {
         server.enqueue(
             sse(
-                """{"type":"content_block_start","content_block":{"type":"tool_use","name":"end_conversation"}}""",
+                """{"type":"content_block_start","content_block":{"type":"tool_use","id":"toolu_1","name":"end_conversation"}}""",
                 """{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\"sleep\":"}}""",
                 """{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"true}"}}""",
                 """{"type":"content_block_stop"}""",
@@ -121,8 +121,50 @@ class AnthropicLlmClientTest {
 
         val call = client.stream(apiKey, request).toList().first() as LlmEvent.ToolCall
 
+        assertEquals("toolu_1", call.id)
         assertEquals("end_conversation", call.name)
         assertEquals("true", call.input["sleep"]?.jsonPrimitive?.content)
+    }
+
+    /**
+     * 番号：TEST-CONV-65
+     * 確かめること：道具の呼び出しと結果が、同じ番号で対になって送られること。
+     * 成功の条件：双子の側に tool_use、ユーザーの側に tool_result が入り、空の文字は送らない。
+     */
+    @Test
+    fun stream_toolResult_isSentWithSameId() = runTest {
+        server.enqueue(sse("""{"type":"message_stop"}"""))
+        val call = LlmEvent.ToolCall("toolu_1", "end_conversation", JsonObject(emptyMap()))
+
+        client.stream(
+            apiKey,
+            request.copy(
+                messages = listOf(
+                    LlmMessage(LlmMessage.Role.USER, "またね"),
+                    LlmMessage(LlmMessage.Role.ASSISTANT, "", toolCalls = listOf(call)),
+                    LlmMessage(
+                        LlmMessage.Role.USER,
+                        "",
+                        toolResults = listOf(LlmToolResult("toolu_1", "終えた"))
+                    )
+                )
+            )
+        ).toList()
+
+        val messages = Json.parseToJsonElement(server.takeRequest().body!!.utf8())
+            .jsonObject["messages"]!!.jsonArray
+        assertEquals(
+            Json.parseToJsonElement(
+                """[{"type":"tool_use","id":"toolu_1","name":"end_conversation","input":{}}]"""
+            ),
+            messages[1].jsonObject["content"]
+        )
+        assertEquals(
+            Json.parseToJsonElement(
+                """[{"type":"tool_result","tool_use_id":"toolu_1","content":"終えた"}]"""
+            ),
+            messages[2].jsonObject["content"]
+        )
     }
 
     /**

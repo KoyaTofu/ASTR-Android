@@ -5,7 +5,11 @@ import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.settings.AstrSettings
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
+import kotlin.time.toJavaInstant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -22,19 +26,21 @@ import kotlinx.serialization.json.put
  *
  * 声の会話中かどうかは毎回変わりうるので、印の後ろに置く。
  */
-class PromptBuilder @Inject constructor() {
+class PromptBuilder @Inject constructor(private val zone: ZoneId) {
 
     /**
      * 会話の返事を頼む中身を作る。
      *
      * [history] は会話セッションの議事録で、最後の行が今の発言。
      * 要約済みの行、返事待ちの行、失敗した返事は送らない。
+     * 発言の頭に、発言した時刻を付ける。今の時刻を指示に入れると、毎回キャッシュが外れるため。
      */
     fun conversationRequest(
         settings: AstrSettings,
         session: ChatSession,
         history: List<Message>,
-        inVoice: Boolean
+        inVoice: Boolean,
+        tools: List<LlmTool> = emptyList()
     ): LlmRequest = LlmRequest(
         model = settings.model,
         system = listOfNotNull(
@@ -44,12 +50,12 @@ class PromptBuilder @Inject constructor() {
         ),
         messages = unsummarized(session, history)
             .filter { it.isSendable() }
-            .map { LlmMessage(it.speaker.toRole(), it.text) }
+            .map { LlmMessage(it.speaker.toRole(), it.sentText()) }
             .let { sent ->
                 sent.dropLast(1) + listOfNotNull(sent.lastOrNull()?.copy(cached = true))
             },
         maxTokens = if (inVoice) settings.replyMaxTokensVoice else settings.replyMaxTokensText,
-        tools = listOf(END_CONVERSATION)
+        tools = listOf(END_CONVERSATION) + tools
     )
 
     /**
@@ -72,6 +78,30 @@ class PromptBuilder @Inject constructor() {
         )
     }
 
+    /** 古い往復を、前の要約に足してまとめ直すよう頼む中身を作る。 */
+    fun summaryRequest(settings: AstrSettings, session: ChatSession, plan: FoldPlan): LlmRequest {
+        val lines = plan.messages.joinToString("\n") { row ->
+            val who = if (row.speaker == Speaker.USER) "ユーザー" else "双子"
+            "$who：${row.sentText()}"
+        }
+        val before = session.summary?.let { "$SUMMARY_HEADER\n$it\n\n" }.orEmpty()
+        return LlmRequest(
+            model = settings.model,
+            system = listOf(PromptBlock(SUMMARY_INSTRUCTION)),
+            messages = listOf(
+                LlmMessage(LlmMessage.Role.USER, "${before}続きの会話：\n$lines")
+            ),
+            maxTokens = SUMMARY_MAX_TOKENS
+        )
+    }
+
+    private fun Message.sentText(): String = when (speaker) {
+        Speaker.USER ->
+            "[${TIME.format(createdAt.toJavaInstant().atZone(zone))}] $text"
+
+        Speaker.AI -> text
+    }
+
     private fun unsummarized(session: ChatSession, history: List<Message>): List<Message> {
         val until = session.summarizedMessageId ?: return history
         return history.filter { it.id > until }
@@ -85,19 +115,31 @@ class PromptBuilder @Inject constructor() {
         Speaker.AI -> LlmMessage.Role.ASSISTANT
     }
 
-    private companion object {
-        const val INSTRUCTION =
+    companion object {
+        /** 会話を終える道具（T-1）の名前。リモコンのボタンではなく、進行役が扱う。 */
+        const val END_CONVERSATION_NAME = "end_conversation"
+
+        private const val INSTRUCTION =
             "あなたは ASTR の双子です。ユーザーの対等な相棒として、標準的な話し方で話します。\n" +
                 "声の会話中は、1〜3 文くらいの短い返事にします。" +
                 "テキストの会話では、必要なら長く答えて構いません。\n" +
                 "ユーザーが「おやすみ」「またね」などで会話を終える意思を示したら、" +
-                "短くあいさつしてから end_conversation を使います。迷ったら使いません。"
-        const val SUMMARY_HEADER = "ここまでの会話の要約："
-        const val VOICE_MODE = "今は声の会話中です。"
-        const val TEXT_MODE = "今はテキストの会話です。"
+                "短くあいさつしてから end_conversation を使います。迷ったら使いません。\n" +
+                "ユーザーの発言の頭の [ ] は、発言した時刻です。" +
+                "今の時刻を知るために使い、返事には付けません。"
+        private const val SUMMARY_INSTRUCTION =
+            "双子とユーザーの会話を、後で続きを話すために日本語で短くまとめます。" +
+                "決まったこと、約束、名前、数、気持ちを残し、あいさつは省きます。" +
+                "まとめた文だけを、500 字までで返します。"
+        private const val SUMMARY_MAX_TOKENS = 1_024
+        private val TIME: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd(E) HH:mm", Locale.JAPAN)
+        private const val SUMMARY_HEADER = "ここまでの会話の要約："
+        private const val VOICE_MODE = "今は声の会話中です。"
+        private const val TEXT_MODE = "今はテキストの会話です。"
 
-        val END_CONVERSATION = LlmTool(
-            name = "end_conversation",
+        private val END_CONVERSATION = LlmTool(
+            name = END_CONVERSATION_NAME,
             description = "声の会話を終える。ユーザーが会話を終える意思を示したときだけ使う。",
             inputSchema = objectSchema(
                 "sleep" to "ユーザーがこれから寝るなら true、寝ないなら false"

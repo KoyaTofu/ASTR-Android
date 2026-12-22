@@ -96,5 +96,8 @@ enum class FailureCause {
     BROKEN_RESPONSE,
 
     /** 返事を待つ間にアプリが終了した。起動時に返事待ちの行を閉じるときに使う。 */
-    INTERRUPTED
+    INTERRUPTED,
+
+    /** 返事が届く前に、次の発言が来た。 */
+    SUPERSEDED
 }

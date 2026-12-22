@@ -1,0 +1,276 @@
+package io.github.koyatofu.astr.agent
+
+import io.github.koyatofu.astr.core.ai.FakeLlmClient
+import io.github.koyatofu.astr.core.ai.FallbackLines
+import io.github.koyatofu.astr.core.ai.LlmEvent
+import io.github.koyatofu.astr.core.ai.LlmFailure
+import io.github.koyatofu.astr.core.ai.PromptBuilder
+import io.github.koyatofu.astr.core.usage.UsageMeter
+import io.github.koyatofu.astr.data.conversation.FailureCause
+import io.github.koyatofu.astr.data.conversation.InputKind
+import io.github.koyatofu.astr.data.conversation.MessageStatus
+import io.github.koyatofu.astr.data.conversation.NewMessage
+import io.github.koyatofu.astr.data.conversation.Speaker
+import io.github.koyatofu.astr.data.usage.FakeUsageRepository
+import io.github.koyatofu.astr.data.usage.TokenCounts
+import io.github.koyatofu.astr.data.usage.UsagePurpose
+import io.github.koyatofu.astr.frontdesk.DeskFixture
+import io.github.koyatofu.astr.remote.AiToolbox
+import java.time.LocalDate
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TwinAgentTest {
+    private class Fixture(scope: CoroutineScope) {
+        val f = DeskFixture(scope)
+        val llm = FakeLlmClient()
+        val usage = FakeUsageRepository()
+        val agent = TwinAgent(
+            f.desk,
+            llm,
+            PromptBuilder(f.zone),
+            f.conversations,
+            f.settings,
+            UsageMeter(usage, f.settings, f.clock, f.zone),
+            AiToolbox(),
+            scope
+        )
+    }
+
+    private fun agentTest(body: suspend TestScope.(Fixture) -> Unit) = runTest {
+        val fixture = Fixture(backgroundScope)
+        fixture.f.saveKey()
+        fixture.agent.start()
+        runCurrent()
+        body(fixture)
+    }
+
+    private val tokens = TokenCounts(input = 10, output = 5, cacheWrite = 0, cacheRead = 0)
+    private val done = LlmEvent.Completed("end_turn", tokens)
+
+    private fun says(vararg parts: String): Flow<LlmEvent> =
+        flowOf(*parts.map { LlmEvent.TextDelta(it) }.toTypedArray(), done)
+
+    private fun tool(name: String, sleep: Boolean = false) =
+        LlmEvent.ToolCall("call-$name", name, buildJsonObject { put("sleep", sleep) })
+
+    // region 返事
+
+    /**
+     * 番号：TEST-CONV-56
+     * 確かめること：返事が 1 文ずつ窓口係に渡り、つなげると元の文字と同じになること。
+     * 成功の条件：声の会話中は文ごとに読み上げられ、議事録に全文が残り、使用量が 1 回分記録される。
+     */
+    @Test
+    fun reply_isHandedOverSentenceBySentence() = agentTest { x ->
+        x.llm.replies += says("おは", "よう。元気", "？ 私は元気")
+        x.f.desk.startVoice()
+        x.f.desk.send("おはよう")
+        runCurrent()
+        advanceTimeBy(5_000)
+
+        assertEquals(listOf("おはよう。", "元気？", "私は元気"), x.f.mouth.spoken)
+        assertEquals("おはよう。元気？ 私は元気", x.f.rows.last().text)
+        assertEquals(MessageStatus.OK, x.f.rows.last().status)
+        assertEquals(UsagePurpose.CONVERSATION, x.usage.records.single().purpose)
+        assertEquals("今は声の会話中です。", x.llm.requests.single().system.last().text)
+    }
+
+    /**
+     * 番号：TEST-CONV-56
+     * 確かめること：AI の失敗の原因が窓口係に渡り、返事が閉じること。
+     * 成功の条件：何も届かなければ予備の文、途中まで届いていれば印つきで残る。
+     */
+    @Test
+    fun failure_isPassedToDesk() = agentTest { x ->
+        val failed = LlmEvent.Failed(LlmFailure(FailureCause.UNAVAILABLE, "529"))
+        x.llm.replies += flowOf(failed)
+        x.f.desk.send("一")
+        runCurrent()
+        assertEquals(FailureCause.UNAVAILABLE, x.f.rows.last().failure)
+
+        x.llm.replies += flowOf(LlmEvent.TextDelta("それは"), failed)
+        x.f.desk.send("二")
+        runCurrent()
+        assertEquals("それは" + FallbackLines.CUT_MARK, x.f.rows.last().text)
+    }
+
+    /**
+     * 番号：TEST-CONV-58
+     * 確かめること：返事待ちが消えたら、AI への呼び出しが止まること。
+     * 成功の条件：締め切りで返事が閉じると、続いていた呼び出しがキャンセルされる。
+     */
+    @Test
+    fun closedReply_cancelsAiCall() = agentTest { x ->
+        var stopped: Throwable? = null
+        x.llm.replies += flow<LlmEvent> { awaitCancellation() }.onCompletion { stopped = it }
+        x.f.desk.send("聞いて")
+        runCurrent()
+        assertNull(stopped)
+
+        advanceTimeBy(10_100)
+        runCurrent()
+        assertTrue(stopped is CancellationException)
+        assertEquals(FailureCause.DEADLINE, x.f.rows.last().failure)
+    }
+
+    /**
+     * 番号：TEST-CONV-67
+     * 確かめること：使用量の記録が遅くても、返事を待たせないこと。
+     * 成功の条件：記録に 1 分かかっても、最後の文まですぐ届いて返事が終わる。
+     */
+    @Test
+    fun slowUsageRecord_doesNotDelayReply() = agentTest { x ->
+        x.usage.writeDelay = 1.minutes
+        x.llm.replies += says("すぐ届くよ。")
+        x.f.desk.send("聞いて")
+        runCurrent()
+
+        assertEquals("すぐ届くよ。", x.f.rows.last().text)
+        assertEquals(MessageStatus.OK, x.f.rows.last().status)
+    }
+
+    // endregion
+
+    // region 道具
+
+    /**
+     * 番号：TEST-CONV-08
+     * 確かめること：T-1 で声の会話が終わり、あいさつの後に AI へ聞き直さないこと。
+     * 成功の条件：あいさつを読み終えると声の会話が終わり、寝る意思が残り、AI に聞いたのは 1 回だけ。
+     */
+    @Test
+    fun endConversationTool_afterGreeting_asksOnce() = agentTest { x ->
+        x.llm.replies += flowOf(
+            LlmEvent.TextDelta("おやすみ。"),
+            tool("end_conversation", sleep = true),
+            done
+        )
+        x.f.desk.startVoice()
+        x.f.desk.send("おやすみ")
+        runCurrent()
+        advanceTimeBy(1_100)
+        runCurrent()
+
+        assertEquals(false, x.f.state.inVoice)
+        assertEquals(true, x.f.state.sleepIntent)
+        assertEquals(1, x.llm.requests.size)
+        assertEquals("おやすみ。", x.f.rows.last().text)
+    }
+
+    /**
+     * 番号：TEST-CONV-57
+     * 確かめること：道具の結果を AI に返して続きを聞くこと。
+     * 成功の条件：2 回目に送る中身の最後に、道具の呼び出しと、同じ番号の結果が並ぶ。
+     */
+    @Test
+    fun toolResult_isReturnedToAi() = agentTest { x ->
+        x.llm.replies += flowOf(tool("end_conversation"), done)
+        x.llm.replies += says("またね。")
+        x.f.desk.send("じゃあね")
+        runCurrent()
+
+        val (call, result) = x.llm.requests[1].messages.takeLast(2)
+        assertEquals("call-end_conversation", call.toolCalls.single().id)
+        assertEquals("call-end_conversation", result.toolResults.single().callId)
+        assertEquals("またね。", x.f.rows.last().text)
+        assertEquals(2, x.usage.records.size)
+    }
+
+    /**
+     * 番号：TEST-CONV-57
+     * 確かめること：道具の呼び出しが続いても、5 回で打ち切ること。
+     * 成功の条件：AI に聞くのが 5 回で止まり、返事は「壊れている」の失敗で閉じる。
+     */
+    @Test
+    fun endlessTools_stopAfterFiveRounds() = agentTest { x ->
+        repeat(10) { x.llm.replies += flowOf(tool("unknown"), done) }
+        x.f.desk.send("ずっと")
+        runCurrent()
+
+        assertEquals(5, x.llm.requests.size)
+        assertEquals(FailureCause.BROKEN_RESPONSE, x.f.rows.last().failure)
+    }
+
+    // endregion
+
+    // region 要約
+
+    private suspend fun Fixture.fill(turns: Int) {
+        val session = f.conversations.currentSession(LocalDate.of(2027, 1, 15)).getOrThrow().id
+        repeat(turns) {
+            for (speaker in Speaker.entries) {
+                f.conversations.addMessage(
+                    NewMessage(
+                        session,
+                        f.clock.now(),
+                        speaker,
+                        InputKind.TEXT,
+                        "$speaker$it",
+                        MessageStatus.OK
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * 番号：TEST-CONV-18
+     * 確かめること：そのままの往復が 30 になると、古い 10 往復が要約に回ること。
+     * 成功の条件：30 往復目の後に要約が保存され、要約した範囲が 10 往復目の返事の行になる。
+     */
+    @Test
+    fun thirtyTurns_foldsOldestTen() = agentTest { x ->
+        x.fill(29)
+        x.llm.replies += says("うん。")
+        x.llm.replies += says("前半の要約")
+        x.f.desk.send("三十回目")
+        runCurrent()
+
+        val session = x.f.conversations.sessions.value.single()
+        assertEquals("前半の要約", session.summary)
+        assertEquals(20L, session.summarizedMessageId)
+        assertEquals(UsagePurpose.SUMMARY, x.usage.records.last().purpose)
+    }
+
+    /**
+     * 番号：TEST-CONV-19
+     * 確かめること：要約に失敗しても往復は減らず、次の往復で作り直すこと。
+     * 成功の条件：失敗の後は要約がないままで、次の往復の後に保存される。
+     */
+    @Test
+    fun foldFailure_isRetriedNextTurn() = agentTest { x ->
+        x.fill(29)
+        x.llm.replies += says("うん。")
+        x.llm.replies += flowOf(LlmEvent.Failed(LlmFailure(FailureCause.UNAVAILABLE, "529")))
+        x.f.desk.send("三十回目")
+        runCurrent()
+        assertNull(x.f.conversations.sessions.value.single().summary)
+
+        x.llm.replies += says("はい。")
+        x.llm.replies += says("要約")
+        x.f.desk.send("三十一回目")
+        runCurrent()
+        assertEquals("要約", x.f.conversations.sessions.value.single().summary)
+    }
+
+    // endregion
+}

@@ -2,11 +2,14 @@ package io.github.koyatofu.astr.arch.caller
 
 import io.github.koyatofu.astr.arch.remote.Remote
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 
 /**
@@ -25,10 +28,18 @@ abstract class StateWatcher<R : Remote>(
 ) {
     abstract fun start()
 
-    /** [flow] の値が変わるたびに [onChange] を呼ぶ。1 回の失敗で見張りは止まらない。 */
+    /**
+     * [flow] の値が変わるたびに [onChange] を呼ぶ。1 回の失敗で見張りは止まらない。
+     *
+     * [flow] そのものが失敗したら、報告して、[RETRY_DELAY] の後に見直す。
+     */
     protected fun <T> watch(flow: Flow<T>, onChange: suspend (T) -> Unit) {
         scope.launch {
-            flow.distinctUntilChanged().collect { value ->
+            flow.retryWhen { cause, _ ->
+                report(cause)
+                delay(RETRY_DELAY)
+                true
+            }.distinctUntilChanged().collect { value ->
                 try {
                     onChange(value)
                 } catch (e: CancellationException) {
@@ -40,5 +51,9 @@ abstract class StateWatcher<R : Remote>(
                 }
             }
         }
+    }
+
+    private companion object {
+        val RETRY_DELAY = 10.seconds
     }
 }

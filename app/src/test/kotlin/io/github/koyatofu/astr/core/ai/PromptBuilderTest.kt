@@ -10,6 +10,7 @@ import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.settings.AstrSettings
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,9 +19,12 @@ import org.junit.Test
 class PromptBuilderTest {
     private companion object {
         const val INSTRUCTION_START = "あなたは ASTR の双子です。"
+
+        /** 発言の頭に付く時刻（[start] の日本時間）。 */
+        const val AT = "[2027-01-15(金) 17:00] "
     }
 
-    private val builder = PromptBuilder()
+    private val builder = PromptBuilder(ZoneId.of("Asia/Tokyo"))
     private val settings = AstrSettings()
     private val start = Instant.fromEpochSeconds(1_800_000_000)
 
@@ -57,7 +61,7 @@ class PromptBuilderTest {
     /**
      * 番号：TEST-CONV-17
      * 確かめること：送るものが、指示、要約、直近の往復、今の発言の順に並び、前の 2 つに印が付くこと。
-     * 成功の条件：最初が双子への指示で、指示と要約に印があり、声の会話中かどうかの塊には印がない。会話は要約の後の行が話者つきで順に並び、最後の今の発言だけに印が付く。
+     * 成功の条件：最初が双子への指示で、指示と要約に印があり、声の会話中かどうかの塊には印がない。会話は要約の後の行が話者と発言の時刻つきで順に並び、最後の今の発言だけに印が付く。
      */
     @Test
     fun conversationRequest_ordersInstructionSummaryHistoryAndCurrent() {
@@ -74,7 +78,7 @@ class PromptBuilderTest {
         assertEquals("ここまでの会話の要約：\n前の話", request.system[1].text)
         assertEquals("今は声の会話中です。", request.system[2].text)
         assertEquals(
-            listOf("発言2", "返事2", "発言3", "返事3", "今の発言"),
+            listOf("${AT}発言2", "返事2", "${AT}発言3", "返事3", "${AT}今の発言"),
             request.messages.map { it.text }
         )
         assertEquals(INSTRUCTION_START, request.system[0].text.take(INSTRUCTION_START.length))
@@ -103,7 +107,7 @@ class PromptBuilderTest {
         val request = builder.conversationRequest(settings, session(), history, inVoice = false)
 
         assertEquals(listOf(true, false), request.system.map { it.cached })
-        assertEquals(listOf("発言1", "発言2"), request.messages.map { it.text })
+        assertEquals(listOf("${AT}発言1", "${AT}発言2"), request.messages.map { it.text })
     }
 
     /**
@@ -206,7 +210,7 @@ class PromptBuilderTest {
         )
 
         assertEquals(7, request.messages.size)
-        assertEquals("発言3", request.messages.first().text)
+        assertEquals("${AT}発言3", request.messages.first().text)
     }
 
     // endregion
