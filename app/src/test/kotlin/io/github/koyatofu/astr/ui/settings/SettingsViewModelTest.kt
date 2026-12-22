@@ -20,11 +20,13 @@ import io.github.koyatofu.astr.feature.profile.ApiKeyStatus
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.remote.UserRemote
 import java.time.ZoneId
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -100,6 +102,7 @@ class SettingsViewModelTest {
         assertEquals("sk-ant-typo", ui.apiKeyInput)
         assertEquals(ApiKeyStatus.Unusable(FailureCause.API_KEY_REJECTED), ui.apiKeyStatus)
         assertFalse(ui.clipboardClearRequested)
+        assertFalse(ui.saveFailed)
         assertNull(settings.storedApiKey)
     }
 
@@ -123,6 +126,32 @@ class SettingsViewModelTest {
         assertNull(settings.storedApiKey)
         assertNull(vm.uiState.value.apiKeyTail)
         assertFalse(vm.uiState.value.confirmingClear)
+    }
+
+    /**
+     * 番号：TEST-CONV-43
+     * 確かめること：API キーを確かめている間は、画面が触れない状態になること。
+     * 成功の条件：待っている間は checking が true、終わると false になる。打ちかけの目安額も保存される。
+     */
+    @Test
+    fun saveApiKey_checkingWhileWaiting() = runTest {
+        llm.delay = 3.seconds
+        settings.readDelay = 500.milliseconds
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.onBudgetInput("800")
+        vm.onApiKeyInput("sk-ant-test-abcd")
+        vm.onSaveApiKey()
+        // 目安額の保存が終わった直後から、確かめ終わるまでずっと触れない
+        repeat(7) {
+            assertTrue(vm.uiState.value.checking)
+            advanceTimeBy(480.milliseconds)
+        }
+
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.checking)
+        assertEquals(800, settings.settings.value.monthlyBudgetYen)
     }
 
     // endregion

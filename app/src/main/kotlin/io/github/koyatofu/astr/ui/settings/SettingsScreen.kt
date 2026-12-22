@@ -86,7 +86,7 @@ fun SettingsRoute(
             onClearApiKeyConfirm = viewModel::onClearApiKeyConfirm,
             onBudgetInput = viewModel::onBudgetInput,
             onRateInput = viewModel::onRateInput,
-            onCommitNumbers = viewModel::commitNumbers
+            onCommitNumbers = { viewModel.commitNumbers() }
         ),
         modifier = modifier
     )
@@ -205,7 +205,7 @@ private fun ApiKeySection(uiState: SettingsUiState, actions: SettingsActions) {
                     Text(stringResource(R.string.settings_api_key_saved))
                 }
             }
-            OutlinedButton(onClick = actions.onClearApiKeyClick) {
+            OutlinedButton(onClick = actions.onClearApiKeyClick, enabled = !uiState.checking) {
                 Text(stringResource(R.string.settings_api_key_clear))
             }
         } else {
@@ -318,6 +318,7 @@ private fun NumbersSection(uiState: SettingsUiState, actions: SettingsActions) {
             value = uiState.budgetInput,
             onValueChange = actions.onBudgetInput,
             onCommit = actions.onCommitNumbers,
+            enabled = !uiState.checking,
             error = (NumberField.BUDGET in uiState.rejectedFields)
                 .takeIf { it }?.let { stringResource(R.string.settings_budget_range) }
         )
@@ -326,6 +327,7 @@ private fun NumbersSection(uiState: SettingsUiState, actions: SettingsActions) {
             value = uiState.rateInput,
             onValueChange = actions.onRateInput,
             onCommit = actions.onCommitNumbers,
+            enabled = !uiState.checking,
             error = (NumberField.RATE in uiState.rejectedFields)
                 .takeIf { it }?.let { stringResource(R.string.settings_rate_range) }
         )
@@ -342,6 +344,7 @@ private fun NumberRow(
     value: String,
     onValueChange: (String) -> Unit,
     onCommit: () -> Unit,
+    enabled: Boolean,
     error: String?
 ) {
     val focusManager = LocalFocusManager.current
@@ -354,6 +357,7 @@ private fun NumberRow(
                 .width(120.dp)
                 // 欄から離れたら保存する
                 .onFocusChanged { if (!it.isFocused) onCommit() },
+            enabled = enabled,
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
             keyboardOptions = KeyboardOptions(

@@ -7,6 +7,7 @@ import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.ApiKey
 import io.github.koyatofu.astr.core.ai.ApiKeyCheck
 import io.github.koyatofu.astr.core.ai.LlmClient
+import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.settings.AstrSettings
 import io.github.koyatofu.astr.data.settings.SettingsRepository
@@ -51,27 +52,52 @@ class TwinProfileFeature @Inject constructor(
     }
 
     /**
-     * API キーを確かめ、使えたときだけ保存する。
+     * API キーを確かめ、使えたときだけ保存する（F-001）。
      *
-     * 使えなかったときは保存せず、理由を状態に載せて「実行した」を返す。前の API キーはそのまま残る。
+     * 使えない、または確かめられないときは保存せず、理由を状態に載せて「失敗した」を返す。
+     * 保存済みの API キーがあれば断る。先に消してもらう。
      */
     suspend fun saveApiKey(call: Call, apiKey: ApiKey): Receipt<Unit> = handle(call) {
         val trimmed = apiKey.value.trim()
         if (trimmed.isEmpty()) return@handle Receipt.Rejected("API キーが空")
-        val model = settings.settings.first().model
-        val check = withTimeoutOrNull(CHECK_DEADLINE) { llm.checkApiKey(ApiKey(trimmed), model) }
-        when (check) {
-            ApiKeyCheck.Valid -> {
-                settings.saveApiKey(trimmed).getOrElse { return@handle Receipt.Failed(it) }
-                state = state.copy(apiKeyTail = tailOf(trimmed), apiKeyCheck = ApiKeyStatus.Usable)
-            }
-
-            is ApiKeyCheck.Invalid ->
-                state = state.copy(apiKeyCheck = ApiKeyStatus.Unusable(check.failure.cause))
-
-            null -> state = state.copy(apiKeyCheck = ApiKeyStatus.Unusable(FailureCause.DEADLINE))
+        // 復号できないものは、保存していないものとして扱う
+        val stored = settings.readApiKey().getOrNull()
+        if (stored != null) {
+            state = state.copy(apiKeyTail = tailOf(stored))
+            publish()
+            return@handle Receipt.Rejected("先に保存済みの API キーを消す")
         }
-        Receipt.Done(Unit)
+        try {
+            state = state.copy(
+                apiKeyTail = null,
+                checkingApiKey = true,
+                apiKeyCheck = ApiKeyStatus.NotChecked
+            )
+            publish()
+            val failure = check(trimmed)
+            if (failure != null) {
+                state = state.copy(apiKeyCheck = ApiKeyStatus.Unusable(failure.cause))
+                return@handle Receipt.Failed(ApiKeyUnusableException(failure.cause))
+            }
+            settings.saveApiKey(trimmed).getOrElse { return@handle Receipt.Failed(it) }
+            state = state.copy(apiKeyTail = tailOf(trimmed), apiKeyCheck = ApiKeyStatus.Usable)
+            Receipt.Done(Unit)
+        } finally {
+            // 時間切れや例外でも、確認中のまま残さない
+            state = state.copy(checkingApiKey = false)
+            publish()
+        }
+    }
+
+    // 使えれば null、使えないか確かめられなければその理由
+    private suspend fun check(apiKey: String): LlmFailure? {
+        val model = settings.settings.first().model
+        val result = withTimeoutOrNull(CHECK_DEADLINE) { llm.checkApiKey(ApiKey(apiKey), model) }
+        return when (result) {
+            ApiKeyCheck.Valid -> null
+            is ApiKeyCheck.Invalid -> result.failure
+            null -> LlmFailure(FailureCause.DEADLINE, "確認が $CHECK_DEADLINE で終わらない")
+        }
     }
 
     suspend fun clearApiKey(call: Call): Receipt<Unit> = handle(call) {
@@ -103,15 +129,15 @@ class TwinProfileFeature @Inject constructor(
      *
      * 設定は同じ値を何度書いても結果が変わらない。また、つながらずに確かめられなかった API キーを、
      * すぐにもう一度試せるようにしたい。AI はこの機能を呼ばないので、ほかの決まりも要らない。
-     * API キーの確認がネットを待つので、時間の上限は既定より長くする。
+     * API キーの確認がネットを待つので、時間の上限は既定より長くする。確認の後に保存する分の余裕も入れる。
      */
-    private object Policy : ConflictPolicy(timeout = 30.seconds) {
+    private object Policy : ConflictPolicy(timeout = 15.seconds) {
         override fun check(call: Call, recent: List<Call>): Receipt<Nothing>? = null
     }
 
     companion object {
         /** API キーの確認を待つ時間。過ぎたら「つながらない」として扱う。 */
-        val CHECK_DEADLINE: Duration = 20.seconds
+        val CHECK_DEADLINE: Duration = 10.seconds
 
         const val MAX_BUDGET_YEN = 1_000_000
         const val MAX_USD_JPY_RATE = 10_000
@@ -129,10 +155,16 @@ data class TwinProfileState(
     val loaded: Boolean = false,
     /** 保存されている API キーの末尾 4 文字。保存されていなければ null。 */
     val apiKeyTail: String? = null,
+    /** API キーが使えるかを、Anthropic に確かめている最中か。 */
+    val checkingApiKey: Boolean = false,
     val apiKeyCheck: ApiKeyStatus = ApiKeyStatus.NotChecked,
     val monthlyBudgetYen: Int = AstrSettings().monthlyBudgetYen,
     val usdJpyRate: Int = AstrSettings().usdJpyRate
 )
+
+/** API キーが使えない、または確かめられなかった。API キーそのものは入れない。 */
+class ApiKeyUnusableException(val reason: FailureCause) :
+    Exception("API キーを使えると確かめられなかった: $reason")
 
 /** 直前に入れた API キーを確かめた結果。 */
 sealed interface ApiKeyStatus {

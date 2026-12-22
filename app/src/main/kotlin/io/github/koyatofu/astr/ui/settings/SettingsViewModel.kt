@@ -8,12 +8,14 @@ import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.ApiKey
 import io.github.koyatofu.astr.core.usage.UsageMeter
 import io.github.koyatofu.astr.feature.profile.ApiKeyStatus
+import io.github.koyatofu.astr.feature.profile.ApiKeyUnusableException
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileState
 import io.github.koyatofu.astr.remote.UserRemote
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -44,6 +47,9 @@ class SettingsViewModel @Inject constructor(
     // 保存されている値。範囲の外の値を入れたときに、欄をこれに戻す
     private var saved = TwinProfileState()
 
+    // 保存を押してから受付票が届くまで。機能が確かめ始める前と後の、短い間も触れなくする
+    private var savingApiKey = false
+
     // 今月。画面に戻るたびに確かめ直し、月が変わっていたら数え直す
     private val month = MutableStateFlow(usageMeter.currentMonth())
 
@@ -55,7 +61,7 @@ class SettingsViewModel @Inject constructor(
             .onEach { usage -> _uiState.update { it.copy(usage = usage) } }
             .launchIn(viewModelScope)
         press({ loadProfile() }) { receipt ->
-            if (receipt is Receipt.Failed) _uiState.update { it.copy(saveFailed = true) }
+            if (receipt !is Receipt.Done) _uiState.update { it.copy(saveFailed = true) }
         }
     }
 
@@ -67,6 +73,7 @@ class SettingsViewModel @Inject constructor(
                 loaded = profile.loaded,
                 apiKeyTail = profile.apiKeyTail,
                 apiKeyStatus = profile.apiKeyCheck,
+                checking = savingApiKey || profile.checkingApiKey,
                 budgetInput = if (fill) profile.monthlyBudgetYen.toString() else ui.budgetInput,
                 rateInput = if (fill) profile.usdJpyRate.toString() else ui.rateInput
             )
@@ -88,15 +95,27 @@ class SettingsViewModel @Inject constructor(
     fun onSaveApiKey() {
         val current = _uiState.value
         if (current.checking || current.apiKeyInput.isBlank()) return
-        _uiState.update { it.copy(checking = true, saveFailed = false) }
-        press({ saveApiKey(ApiKey(current.apiKeyInput)) }) { receipt ->
+        _uiState.update { it.copy(saveFailed = false) }
+        // 確かめている間は数の保存が断られるので、打ちかけの数を先に保存する
+        val numbers = commitNumbers()
+        savingApiKey = true
+        _uiState.update { it.copy(checking = true) }
+        press({
+            numbers.joinAll()
+            saveApiKey(ApiKey(current.apiKeyInput))
+        }) { receipt ->
+            savingApiKey = false
             _uiState.update { ui ->
                 // 画面の状態は機能の状態より遅れて届くことがあるので、機能の状態を直接見る
                 val stored =
                     receipt is Receipt.Done && profile.state.apiKeyCheck == ApiKeyStatus.Usable
                 ui.copy(
                     checking = false,
-                    saveFailed = receipt is Receipt.Failed,
+                    // 使えない理由は apiKeyStatus で出す。ここで出すのは、保存そのものができなかったときだけ
+                    saveFailed = ui.saveFailed || (
+                        receipt !is Receipt.Done &&
+                            (receipt as? Receipt.Failed)?.cause !is ApiKeyUnusableException
+                        ),
                     apiKeyInput = if (stored) "" else ui.apiKeyInput,
                     apiKeyVisible = if (stored) false else ui.apiKeyVisible,
                     clipboardClearRequested = stored
@@ -117,7 +136,7 @@ class SettingsViewModel @Inject constructor(
     fun onClearApiKeyConfirm() {
         _uiState.update { it.copy(confirmingClear = false) }
         press({ clearApiKey() }) { receipt ->
-            if (receipt is Receipt.Failed) _uiState.update { it.copy(saveFailed = true) }
+            if (receipt !is Receipt.Done) _uiState.update { it.copy(saveFailed = true) }
         }
     }
 
@@ -139,11 +158,12 @@ class SettingsViewModel @Inject constructor(
      * 目安額とドル円レートの欄を保存する。欄から離れたとき、画面を閉じるとき、アプリが裏に回ったときに呼ぶ。
      *
      * 画面を閉じても保存が途中で止まらないよう、アプリ全体の Scope で押す。
-     * 範囲の外の値は保存せず、欄を前の値に戻す。
+     * 範囲の外の値は保存せず、欄を前の値に戻す。保存を待てるように、始めた仕事を返す。
      */
-    fun commitNumbers() {
+    fun commitNumbers(): List<Job> {
         val ui = _uiState.value
-        if (!ui.loaded) return
+        if (!ui.loaded || ui.checking) return emptyList()
+        val jobs = mutableListOf<Job>()
         val budget = ui.budgetInput.toIntOrNull()
         val rate = ui.rateInput.toIntOrNull()
         when {
@@ -151,25 +171,26 @@ class SettingsViewModel @Inject constructor(
                 reject(NumberField.BUDGET)
 
             budget != saved.monthlyBudgetYen ->
-                save(NumberField.BUDGET) { setMonthlyBudget(budget) }
+                jobs += save(NumberField.BUDGET) { setMonthlyBudget(budget) }
         }
         when {
             rate == null || rate !in 1..TwinProfileFeature.MAX_USD_JPY_RATE ->
                 reject(NumberField.RATE)
 
-            rate != saved.usdJpyRate -> save(NumberField.RATE) { setUsdJpyRate(rate) }
+            rate != saved.usdJpyRate ->
+                jobs += save(NumberField.RATE) { setUsdJpyRate(rate) }
         }
+        return jobs
     }
 
     // 保存できなかったら、欄を保存されている値に戻す
-    private fun save(field: NumberField, button: suspend UserRemote.() -> Receipt<Unit>) {
+    private fun save(field: NumberField, button: suspend UserRemote.() -> Receipt<Unit>): Job =
         appScope.launch {
             val receipt = remote.button()
             if (receipt !is Receipt.Done) {
                 _uiState.update { revert(it, field).copy(saveFailed = true) }
             }
         }
-    }
 
     private fun revert(ui: SettingsUiState, field: NumberField) = when (field) {
         NumberField.BUDGET -> ui.copy(budgetInput = saved.monthlyBudgetYen.toString())

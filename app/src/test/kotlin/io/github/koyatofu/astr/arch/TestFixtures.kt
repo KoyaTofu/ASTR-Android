@@ -40,6 +40,24 @@ class CounterFeature(clock: Clock, policy: ConflictPolicy = ConflictPolicy.Defau
         awaitCancellation()
     }
 
+    /** 途中の状態を出してから止まり、[gate] が終わったら失敗する。 */
+    suspend fun publishThenFail(call: Call, gate: CompletableDeferred<Unit>): Receipt<Int> =
+        handle(call) {
+            state = state.copy(label = "途中")
+            publish()
+            state = state.copy(count = 99)
+            gate.await()
+            Receipt.Failed(IllegalStateException("途中で失敗"))
+        }
+
+    /** [gate] が終わるまで鍵を持ち続ける。 */
+    suspend fun incrementAfter(call: Call, gate: CompletableDeferred<Unit>): Receipt<Int> =
+        handle(call) {
+            gate.await()
+            state = state.copy(count = state.count + 1)
+            Receipt.Done(state.count)
+        }
+
     /** 部品からキャンセルの例外が漏れてきた（キャンセル済みの Deferred を待った）ときの形。 */
     suspend fun leakCancellation(call: Call): Receipt<Int> = handle(call) {
         state = state.copy(count = state.count + 1)
