@@ -23,7 +23,15 @@ data class LlmRequest(
 data class PromptBlock(val text: String, val cached: Boolean = false)
 
 /** AI に送る会話の 1 件。[cached] なら、この件の終わりにキャッシュの印を付ける。 */
-data class LlmMessage(val role: Role, val text: String, val cached: Boolean = false) {
+data class LlmMessage(
+    val role: Role,
+    val text: String,
+    val cached: Boolean = false,
+    /** AI が選んだ道具。双子の側の 1 件に付ける。 */
+    val toolCalls: List<LlmEvent.ToolCall> = emptyList(),
+    /** 道具の結果。ユーザーの側の 1 件に付け、同じ番号で返す。 */
+    val toolResults: List<LlmToolResult> = emptyList()
+) {
     /**
      * Messages API の `role` の値。API の呼び方に合わせた送るための型。
      *
@@ -36,6 +44,9 @@ data class LlmMessage(val role: Role, val text: String, val cached: Boolean = fa
 /** AI が使える道具。[inputSchema] は JSON Schema。 */
 data class LlmTool(val name: String, val description: String, val inputSchema: JsonObject)
 
+/** 道具の結果。[callId] は [LlmEvent.ToolCall.id]、[text] は受付票を言葉にしたもの。 */
+data class LlmToolResult(val callId: String, val text: String)
+
 /** 失敗の原因と、調べるための短い説明。説明に API キーや発言の中身は入れない。 */
 data class LlmFailure(val cause: FailureCause, val detail: String)
 
@@ -43,7 +54,8 @@ data class LlmFailure(val cause: FailureCause, val detail: String)
 sealed interface LlmEvent {
     data class TextDelta(val text: String) : LlmEvent
 
-    data class ToolCall(val name: String, val input: JsonObject) : LlmEvent
+    /** AI が道具を選んだ。[id] は、結果を返すときに付ける番号。 */
+    data class ToolCall(val id: String, val name: String, val input: JsonObject) : LlmEvent
 
     data class Completed(val stopReason: String?, val tokens: TokenCounts) : LlmEvent
 

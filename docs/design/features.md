@@ -19,8 +19,8 @@
 | F-003 | API キーを消す | `TwinProfileFeature` | [設定と API キー](../specs/profile-settings.md) | 作成済み |
 | F-004 | 月間目安額を変える | `TwinProfileFeature` | [設定と API キー](../specs/profile-settings.md) | 作成済み |
 | F-005 | ドル円レートを変える | `TwinProfileFeature` | [設定と API キー](../specs/profile-settings.md) | 作成済み |
-| F-006 | 目安額の知らせを出す | `TwinProfileFeature` | [会話の窓口係と進行役](../specs/conversation-desk.md) | 未着手 |
-| F-007 | 目安額の知らせを閉じる | `TwinProfileFeature` | [会話の窓口係と進行役](../specs/conversation-desk.md) | 未着手 |
+| F-006 | 目安額の知らせを出す | `TwinProfileFeature` | [会話の窓口係と進行役](../specs/conversation-desk.md) | 作成済み |
+| F-007 | 目安額の知らせを閉じる | `TwinProfileFeature` | [会話の窓口係と進行役](../specs/conversation-desk.md) | 作成済み |
 | F-008 | クラウドへの送信に同意する | `TwinProfileFeature` | 未着手 | 未着手 |
 | F-009 | 双子の名前と象徴を決める | `TwinProfileFeature` | 未着手 | 未着手 |
 | F-010 | 話し方を変える | `TwinProfileFeature` | 未着手 | 未着手 |

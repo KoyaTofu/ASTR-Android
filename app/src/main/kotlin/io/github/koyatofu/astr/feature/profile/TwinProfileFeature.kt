@@ -11,6 +11,7 @@ import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.settings.AstrSettings
 import io.github.koyatofu.astr.data.settings.SettingsRepository
+import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
@@ -115,6 +116,35 @@ class TwinProfileFeature @Inject constructor(
         Receipt.Done(Unit)
     }
 
+    /**
+     * 今月の費用が目安額の [percent]%（80 か 100）に届いたことを知らせる（F-006）。
+     *
+     * 同じ月に同じ割合は 1 回だけ。100% を知らせたら、80% も済んだことにする。
+     */
+    suspend fun showBudgetNotice(call: Call, month: YearMonth, percent: Int): Receipt<Unit> =
+        handle(call) {
+            val level = BudgetNotice.entries.find { it.percent == percent }
+                ?: return@handle Receipt.Rejected("割合の値がおかしい: $percent")
+            if (level.shownIn(settings.settings.first()) == month) {
+                return@handle Receipt.Rejected("今月はもう知らせた")
+            }
+            settings.update {
+                it.copy(
+                    budgetNotice80YearMonth = month,
+                    budgetNotice100YearMonth =
+                        if (level == BudgetNotice.FULL) month else it.budgetNotice100YearMonth
+                )
+            }.getOrElse { return@handle Receipt.Failed(it) }
+            state = state.copy(budgetNotice = level)
+            Receipt.Done(Unit)
+        }
+
+    /** 目安額の知らせを閉じる（F-007）。 */
+    suspend fun dismissBudgetNotice(call: Call): Receipt<Unit> = handle(call) {
+        state = state.copy(budgetNotice = null)
+        Receipt.Done(Unit)
+    }
+
     /** ドル円レート（1 ドルあたりの円）を変える。1 から [MAX_USD_JPY_RATE] まで。 */
     suspend fun setUsdJpyRate(call: Call, rate: Int): Receipt<Unit> = handle(call) {
         if (rate !in 1..MAX_USD_JPY_RATE) return@handle Receipt.Rejected("ドル円レートが範囲の外: $rate")
@@ -159,8 +189,22 @@ data class TwinProfileState(
     val checkingApiKey: Boolean = false,
     val apiKeyCheck: ApiKeyStatus = ApiKeyStatus.NotChecked,
     val monthlyBudgetYen: Int = AstrSettings().monthlyBudgetYen,
-    val usdJpyRate: Int = AstrSettings().usdJpyRate
+    val usdJpyRate: Int = AstrSettings().usdJpyRate,
+    /** 出している目安額の知らせ。 */
+    val budgetNotice: BudgetNotice? = null
 )
+
+/** 目安額の知らせ。[percent] に届いたら、月に 1 回だけ出す。 */
+enum class BudgetNotice(val percent: Int) {
+    NEAR(80),
+    FULL(100);
+
+    /** この割合を最後に知らせた年月。 */
+    fun shownIn(settings: AstrSettings): YearMonth? = when (this) {
+        NEAR -> settings.budgetNotice80YearMonth
+        FULL -> settings.budgetNotice100YearMonth
+    }
+}
 
 /** API キーが使えない、または確かめられなかった。API キーそのものは入れない。 */
 class ApiKeyUnusableException(val reason: FailureCause) :

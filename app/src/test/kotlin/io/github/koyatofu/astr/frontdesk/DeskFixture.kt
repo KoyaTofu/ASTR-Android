@@ -1,0 +1,46 @@
+package io.github.koyatofu.astr.frontdesk
+
+import io.github.koyatofu.astr.arch.FakeClock
+import io.github.koyatofu.astr.core.mode.AstrMode
+import io.github.koyatofu.astr.core.mode.ModeController
+import io.github.koyatofu.astr.core.network.FakeNetworkMonitor
+import io.github.koyatofu.astr.core.voice.FakeSpeechOutput
+import io.github.koyatofu.astr.core.voice.FakeSpeechToText
+import io.github.koyatofu.astr.core.voice.MicrophoneGate
+import io.github.koyatofu.astr.data.conversation.FakeConversationRepository
+import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
+import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+
+/** 本物の窓口係とマイク管理に、フェイクの部品とデータをつないだもの。 */
+class DeskFixture(scope: CoroutineScope) {
+    val conversations = FakeConversationRepository()
+    val settings = FakeSettingsRepository()
+    val network = FakeNetworkMonitor()
+    val mode = ModeController().apply { set(AstrMode.NORMAL) }
+    var micGranted = true
+    val gate = MicrophoneGate(mode) { micGranted }
+    val ears = FakeSpeechToText(gate)
+    val mouth = FakeSpeechOutput()
+    val clock = FakeClock()
+    val zone: ZoneId = ZoneId.of("Asia/Tokyo")
+    val desk = TwinFrontDesk(
+        conversations,
+        settings,
+        network,
+        mode,
+        ears,
+        mouth,
+        clock,
+        zone,
+        scope
+    )
+
+    val state get() = desk.state.value
+    val rows get() = conversations.messages.value
+    val replyId get() = checkNotNull(state.waiting).id
+
+    suspend fun saveKey() {
+        settings.saveApiKey("sk-ant-test-1234").getOrThrow()
+    }
+}

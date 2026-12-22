@@ -181,15 +181,7 @@ class AnthropicLlmClient @Inject constructor(
                             put("role", message.role.name.lowercase())
                             put(
                                 "content",
-                                buildJsonArray {
-                                    add(
-                                        buildJsonObject {
-                                            put("type", "text")
-                                            put("text", message.text)
-                                            if (message.cached) put("cache_control", EPHEMERAL)
-                                        }
-                                    )
-                                }
+                                contentJson(message)
                             )
                         }
                     )
@@ -214,10 +206,43 @@ class AnthropicLlmClient @Inject constructor(
         }
     }
 
+    /** 会話の 1 件の中身。道具の結果は、文字より先に置く決まり。 */
+    private fun contentJson(message: LlmMessage) = buildJsonArray {
+        message.toolResults.forEach { result ->
+            add(
+                buildJsonObject {
+                    put("type", "tool_result")
+                    put("tool_use_id", result.callId)
+                    put("content", result.text)
+                }
+            )
+        }
+        if (message.text.isNotBlank()) {
+            add(
+                buildJsonObject {
+                    put("type", "text")
+                    put("text", message.text)
+                    if (message.cached) put("cache_control", EPHEMERAL)
+                }
+            )
+        }
+        message.toolCalls.forEach { call ->
+            add(
+                buildJsonObject {
+                    put("type", "tool_use")
+                    put("id", call.id)
+                    put("name", call.name)
+                    put("input", call.input)
+                }
+            )
+        }
+    }
+
     /** ストリームのイベントを順に読み、文字と道具の呼び出しと使用量を集める。 */
     private class StreamReader(private val emit: (LlmEvent) -> Unit) {
         private var tokens = TokenCounts()
         private var stopReason: String? = null
+        private var toolId = ""
         private var toolName: String? = null
         private val toolInput = StringBuilder()
 
@@ -236,6 +261,7 @@ class AnthropicLlmClient @Inject constructor(
                 "content_block_start" -> {
                     val block = event["content_block"] as? JsonObject
                     if (block?.string("type") == "tool_use") {
+                        toolId = block.string("id").orEmpty()
                         toolName = block.string("name")
                         toolInput.clear()
                     }
@@ -253,7 +279,7 @@ class AnthropicLlmClient @Inject constructor(
                     val input = runCatching {
                         Json.parseToJsonElement(toolInput.ifEmpty { "{}" }.toString()).jsonObject
                     }.getOrNull() ?: return LlmEvent.Failed(AnthropicFailures.broken("bad tool"))
-                    emit(LlmEvent.ToolCall(name, input))
+                    emit(LlmEvent.ToolCall(toolId, name, input))
                     toolName = null
                 }
 
