@@ -1,7 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ASTR</string>
-    <string name="home_greeting">ASTR へようこそ</string>
+    <string name="conversation_mic_in_use">マイク使用中</string>
+    <string name="conversation_waiting">…</string>
+    <string name="conversation_retry">もう一度送る</string>
+    <string name="conversation_input_hint">文字で話す</string>
+    <string name="conversation_send">送る</string>
+    <string name="conversation_talk">話す</string>
+    <string name="conversation_stop">止める</string>
+    <string name="conversation_end">終える</string>
+    <string name="conversation_close">閉じる</string>
+    <string name="conversation_ai_trouble">AI につながらないみたい</string>
+    <string name="conversation_budget">今月は目安額の %1$d%% を超えたよ。会話は止まらないよ</string>
+    <string name="activity_idle">待機中</string>
+    <string name="activity_listening">聞いています</string>
+    <string name="activity_thinking">考えています</string>
+    <string name="activity_speaking">話しています</string>
+    <string name="notice_no_api_key">API キーを入れると話せるよ</string>
+    <string name="notice_mic_permission">マイクを使えるようにすると、声で話せるよ</string>
+    <string name="notice_quiet">今は聞かないモードだよ。文字なら話せるよ</string>
+    <string name="notice_mic_unavailable">今はマイクが使えないみたい。文字で話してね</string>
+    <string name="notice_voice_output">声が出せないみたい。文字で答えるね</string>
+    <string name="notice_api_key_rejected">API キーが使えないみたい</string>
+    <string name="notice_no_credit">Claude の残高がなくなったみたい。Console で確かめてね</string>
+    <string name="notice_spend_limit">今月の上限に達したみたい。Console で確かめてね</string>
+    <string name="notice_storage">スマホに保存できなかったよ。空き容量を確かめてね</string>
+    <string name="notice_open_settings">設定を開く</string>
+    <string name="notice_open_console">Console を開く</string>
+    <string name="notice_allow">許可する</string>
+    <string name="notify_voice_channel">声の会話</string>
+    <string name="notify_voice_title">声で会話中</string>
     <string name="settings_open">設定</string>
     <string name="settings_title">設定</string>
     <string name="settings_back">戻る</string>

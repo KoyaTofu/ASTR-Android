@@ -1,0 +1,43 @@
+package io.github.koyatofu.astr.ui.conversation
+
+import io.github.koyatofu.astr.data.conversation.Message
+import io.github.koyatofu.astr.data.conversation.MessageStatus
+import io.github.koyatofu.astr.data.conversation.Speaker
+import io.github.koyatofu.astr.feature.profile.BudgetNotice
+import io.github.koyatofu.astr.frontdesk.FrontDeskState
+
+/** 会話の画面の状態。 */
+data class ConversationUiState(
+    val desk: FrontDeskState = FrontDeskState(),
+    val messages: List<Message> = emptyList(),
+    /** マイクが開いている。 */
+    val microphoneInUse: Boolean = false,
+    val budgetNotice: BudgetNotice? = null,
+    /** 送っている最中。続けて押しても、2 回送らない。 */
+    val sending: Boolean = false,
+    /** 送れた文字。画面は、入力欄がこれと同じなら空にして、知らせる。 */
+    val sentText: String? = null
+) {
+    val bubbles: List<Bubble> = messages.mapIndexedNotNull { i, message ->
+        val last = i == messages.lastIndex
+        val text = when {
+            message.id == desk.waiting?.id -> desk.waiting.text
+
+            message.status != MessageStatus.PENDING -> message.text
+
+            // もう待っていない返事待ちの行は、残せなかった返事。前の発言の分は出さない
+            else -> desk.unsavedReply?.takeIf { last }
+        }
+        text?.let {
+            Bubble(
+                id = message.id,
+                speaker = message.speaker,
+                text = it,
+                canRetry = last && message.status == MessageStatus.FAILED && desk.waiting == null
+            )
+        }
+    }
+}
+
+/** 吹き出し 1 つ。[text] が空なら、返事を待っている。 */
+data class Bubble(val id: Long, val speaker: Speaker, val text: String, val canRetry: Boolean)
