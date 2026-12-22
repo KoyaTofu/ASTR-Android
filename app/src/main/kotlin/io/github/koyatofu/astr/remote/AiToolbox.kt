@@ -19,9 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -41,18 +39,23 @@ class AiToolbox @Inject constructor(
     private val remote: AiRemote,
     private val quiet: QuietModeFeature,
     private val alarms: AlarmFeature,
+    private val memory: MemoryTools,
     private val clock: Clock,
     private val zone: Provider<ZoneId>
 ) {
-    val tools: List<LlmTool> = listOf(START_QUIET_MODE, START_TIMER, STOP_TIMER)
+    val tools: List<LlmTool> = listOf(START_QUIET_MODE, START_TIMER, STOP_TIMER) + memory.tools
 
-    /** 道具を使い、結果の言葉を返す。知らない道具や、値がおかしいときも、言葉で返す。 */
-    suspend fun run(call: LlmEvent.ToolCall): String = try {
+    /**
+     * 道具を使い、結果の言葉を返す。知らない道具や、値がおかしいときも、言葉で返す。
+     *
+     * [answered] は、双子が今答えている利用者の発言。分からなければ null。
+     */
+    suspend fun run(call: LlmEvent.ToolCall, answered: Answered? = null): String = try {
         when (call.name) {
             START_QUIET_MODE.name -> startQuietMode(call.input)
             START_TIMER.name -> startTimer(call.input)
             STOP_TIMER.name -> stopTimer(call.input)
-            else -> "その道具はない: ${call.name}"
+            else -> memory.run(call, answered) ?: "その道具はない: ${call.name}"
         }
     } catch (e: BadValue) {
         "値がおかしい: ${e.message}"
@@ -98,6 +101,9 @@ class AiToolbox @Inject constructor(
         return if (receipt is Receipt.Done) "止めた" else receipt.reason()
     }
 
+    /** AI に毎回伝える、覚えていること。何もなければ null。 */
+    suspend fun knowledge(): String? = memory.knowledge()
+
     /** AI に毎回伝える、今の様子。何もなければ null。残り時間ではなく時刻で書き、毎回変わらないようにする。 */
     fun situation(): String? {
         val timers = alarms.state.timers.ifEmpty { return null }
@@ -128,21 +134,6 @@ class AiToolbox @Inject constructor(
             ?: throw BadValue("minutes は 1〜$MAX_MINUTES の整数にする")
         return now + length.minutes
     }
-
-    private fun JsonObject.value(name: String): JsonPrimitive? {
-        val value = this[name] ?: return null
-        if (value is JsonNull) return null
-        return value as? JsonPrimitive ?: throw BadValue("$name の形")
-    }
-
-    private fun Receipt<*>.reason(): String = when (this) {
-        is Receipt.Done -> "できた"
-        is Receipt.Rejected -> "できなかった。理由: $reason"
-        is Receipt.NeedsConfirmation -> "確認が要る: $reason"
-        is Receipt.Failed -> "失敗した。もう一度頼んでもらう"
-    }
-
-    private class BadValue(message: String) : Exception(message)
 
     private companion object {
         const val MAX_MINUTES = 24 * 60

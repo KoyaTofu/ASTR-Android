@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.ui.conversation
 import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.voice.Heard
 import io.github.koyatofu.astr.data.conversation.FailureCause
+import io.github.koyatofu.astr.data.memory.MemoryCategory
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.frontdesk.Activity
 import io.github.koyatofu.astr.frontdesk.DeskFixture
@@ -51,6 +52,7 @@ class ConversationViewModelTest {
             remotes.profile,
             remotes.quiet,
             remotes.alarms,
+            remotes.memory,
             f.gate,
             f.conversations,
             f.desk,
@@ -67,6 +69,51 @@ class ConversationViewModelTest {
         runCurrent()
         body(fixture)
     }
+
+    // region 忘れる確認
+
+    /**
+     * 番号：TEST-MEM-13
+     * 確かめること：確認待ちの記憶が案内に出て、「消す」「やめる」が効くこと。
+     * 成功の条件：押すと案内が消える。2 分を過ぎても消える。置き換わった記憶は、前の番号では消えない。
+     */
+    @Test
+    fun pendingForget_isShownAndSettled() = screenTest { x ->
+        val ai = x.remotes.toolbox
+        val memories = x.remotes.memories
+        listOf("一", "二").forEach { memories.add(MemoryCategory.BASIC, it, x.f.clock.now()) }
+        suspend fun forget(id: Long) =
+            ai.run(LlmEvent.ToolCall("1", "forget", buildJsonObject { put("id", id) }))
+        forget(1)
+        runCurrent()
+        assertEquals("一", x.ui.pendingForget?.text)
+        x.vm.onKeepMemory()
+        runCurrent()
+        assertNull(x.ui.pendingForget)
+
+        forget(1)
+        forget(2)
+        x.vm.onForget(1)
+        runCurrent()
+        assertEquals("確認している記憶が変わった", x.ui.forgetProblem)
+        assertEquals("二", x.ui.pendingForget?.text)
+        x.vm.onForget(2)
+        runCurrent()
+        assertNull(x.ui.forgetProblem)
+        assertNull(x.ui.pendingForget)
+        assertEquals(listOf("一"), memories.texts)
+
+        forget(1)
+        runCurrent()
+        assertNotNull(x.ui.pendingForget)
+        x.f.clock.advance(2.minutes + 1.seconds)
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        assertNull(x.ui.pendingForget)
+        assertEquals(listOf("一"), memories.texts)
+    }
+
+    // endregion
 
     // region 入力欄
 

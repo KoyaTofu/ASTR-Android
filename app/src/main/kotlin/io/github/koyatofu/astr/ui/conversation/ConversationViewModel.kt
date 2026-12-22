@@ -11,11 +11,13 @@ import io.github.koyatofu.astr.core.voice.MicrophoneGate
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.alarm.Timer
+import io.github.koyatofu.astr.feature.memory.MemoryFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietState
 import io.github.koyatofu.astr.frontdesk.TwinFrontDesk
 import io.github.koyatofu.astr.remote.UserRemote
+import io.github.koyatofu.astr.ui.problem
 import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
@@ -52,6 +54,7 @@ class ConversationViewModel @Inject constructor(
     profile: TwinProfileFeature,
     private val quiet: QuietModeFeature,
     alarms: AlarmFeature,
+    memory: MemoryFeature,
     gate: MicrophoneGate,
     conversations: ConversationRepository,
     private val desk: TwinFrontDesk,
@@ -106,7 +109,37 @@ class ConversationViewModel @Inject constructor(
                 }
             }
             .launchIn(viewModelScope)
+        memory.changes
+            .flatMapLatest { change ->
+                flow {
+                    val pending = change.state.pending
+                    // 期限が過ぎたら、案内を片付ける。眠っている間に過ぎることもあるので、時計と比べる
+                    while (pending != null && !pending.isExpired(clock.now())) {
+                        emit(pending)
+                        delay(1.seconds)
+                    }
+                    emit(null)
+                }
+            }
+            .onEach { pending ->
+                _uiState.update { it.copy(pendingForget = pending) }
+            }
+            .launchIn(viewModelScope)
         press({ loadProfile() })
+    }
+
+    /** [id] は、案内に出している記憶の番号。 */
+    fun onForget(id: Long) = settleForget { confirmDeleteMemory(id) }
+
+    fun onKeepMemory() = settleForget { cancelDeleteMemory() }
+
+    fun onDismissForgetProblem() = _uiState.update { it.copy(forgetProblem = null) }
+
+    private fun settleForget(button: suspend UserRemote.() -> Receipt<Unit>) {
+        viewModelScope.launch {
+            val problem = remote.button().problem()
+            _uiState.update { it.copy(forgetProblem = problem) }
+        }
     }
 
     /** 画面が見えるようになるたびに呼ぶ。日が変わっていたら、今日の会話に切り替わる。 */

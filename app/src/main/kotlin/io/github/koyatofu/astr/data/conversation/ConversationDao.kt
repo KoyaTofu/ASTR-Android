@@ -81,4 +81,62 @@ internal abstract class ConversationDao {
         "UPDATE messages SET status = 'FAILED', failure = :failure, text = :text WHERE status = 'PENDING'"
     )
     abstract suspend fun failAllPending(failure: FailureCause, text: String): Int
+
+    @Query(
+        """
+        SELECT s.id, s.session_date, SUM(m.speaker = 'USER') AS utterances
+        FROM chat_sessions s JOIN messages m ON m.session_id = s.id
+        GROUP BY s.id ORDER BY s.session_date DESC, s.id DESC
+        """
+    )
+    abstract fun observeSessions(): Flow<List<SessionSummary>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE session_id = :id AND status = 'PENDING')")
+    abstract suspend fun hasPending(id: Long): Boolean
+
+    @Query("DELETE FROM messages WHERE session_id = :id")
+    abstract suspend fun deleteMessages(id: Long)
+
+    @Query("DELETE FROM chat_sessions WHERE id = :id")
+    abstract suspend fun deleteSessionRow(id: Long)
+
+    @Transaction
+    open suspend fun deleteSession(id: Long, today: LocalDate): DeletedSession {
+        val session = findSession(id) ?: return DeletedSession.NOT_FOUND
+        if (session.sessionDate == today) return DeletedSession.TODAY
+        if (hasPending(id)) return DeletedSession.WAITING
+        deleteMessages(id)
+        deleteSessionRow(id)
+        return DeletedSession.DELETED
+    }
+
+    // region 暗号にする前の版の文章
+
+    @Query(
+        """
+        SELECT id, text FROM messages
+        WHERE id > :after AND text != '' AND text NOT GLOB $ENCRYPTED
+        ORDER BY id LIMIT 100
+        """
+    )
+    abstract suspend fun plainMessages(after: Long): List<PlainText>
+
+    @Query("SELECT id, summary AS text FROM chat_sessions WHERE summary NOT GLOB $ENCRYPTED")
+    abstract suspend fun plainSummaries(): List<PlainText>
+
+    /** 読んだときの文のままの行だけを書き直す。 */
+    @Query("UPDATE messages SET text = :encrypted WHERE id = :id AND text = :plain")
+    abstract suspend fun replaceMessage(id: Long, plain: String, encrypted: String)
+
+    @Query("UPDATE chat_sessions SET summary = :encrypted WHERE id = :id AND summary = :plain")
+    abstract suspend fun replaceSummary(id: Long, plain: String, encrypted: String)
+
+    // endregion
 }
+
+/** 暗号の文字列の頭の形。TextCipher と合わせる。 */
+private const val ENCRYPTED =
+    "'v1:[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]:*'"
+
+/** 暗号になっていない文章の 1 件。 */
+internal data class PlainText(val id: Long, val text: String)

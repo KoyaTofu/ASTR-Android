@@ -8,6 +8,7 @@ import io.github.koyatofu.astr.core.time.TimetableCalculator
 import io.github.koyatofu.astr.data.timetable.TimetableEntry
 import io.github.koyatofu.astr.data.timetable.TimetableRepository
 import io.github.koyatofu.astr.remote.UserRemote
+import io.github.koyatofu.astr.ui.problem
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlin.time.Clock
@@ -81,12 +82,7 @@ class TimetableViewModel @Inject constructor(
     /** ボタンを押し、断られたか失敗したら理由を出す。[closes] なら、できたときに窓を閉じる。 */
     private fun run(closes: Boolean = false, button: suspend UserRemote.() -> Receipt<Unit>) {
         viewModelScope.launch {
-            val problem = when (val receipt = remote.button()) {
-                is Receipt.Done -> null
-                is Receipt.Rejected -> receipt.reason
-                is Receipt.NeedsConfirmation -> receipt.reason
-                is Receipt.Failed -> "保存できない"
-            }
+            val problem = remote.button().problem()
             _uiState.update {
                 it.copy(
                     problem = problem,

@@ -37,4 +37,13 @@ interface ConversationRepository : Repository {
 
     /** 残っている返事待ちの行を、予備の文 [text] と原因 [cause] を入れて、すべて失敗で閉じる。閉じた行の数を返す。 */
     suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int>
+
+    /** 発言か返事がある会話セッションを、新しい順に流す。 */
+    fun observeSessions(): Flow<List<SessionSummary>>
+
+    /** 会話セッションを、議事録ごと消す。[today] の会話と、返事待ちの行がある会話は消さない。 */
+    suspend fun deleteSession(id: Long, today: LocalDate): Result<DeletedSession>
+
+    /** 暗号にする前の版で書いた文章を、暗号に書き直す。途中で止まっても、次に呼べば残りを続ける。 */
+    suspend fun encryptOldTexts(): Result<Unit>
 }

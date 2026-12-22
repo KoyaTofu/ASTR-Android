@@ -84,8 +84,8 @@
 | 相手 | 外に出るクラス |
 | --- | --- |
 | Anthropic の API | `AnthropicLlmClient`、`AiModule` |
-| データベース | `AstrDatabase`、`ConversationDao`、`UsageDao`、`QuietStatusRepository`、`TimetableDao`、`TimerRepository`、`DataModule` |
-| DataStore | `DataStoreSettingsRepository`、`DataModule` |
+| データベース | `AstrDatabase`、`ConversationDao`、`UsageDao`、`QuietStatusRepository`、`TimetableDao`、`TimerRepository`、`MemoryRepository`、`DataModule` |
+| DataStore | `DataStoreSettingsRepository`、`TextCipher`、`DataModule` |
 | Android Keystore | `SecretCipher` |
 | Android の接続の知らせ | `NetworkMonitor` |
 | Android の音声認識 | `AndroidSpeechToText` |

@@ -1,5 +1,6 @@
 package io.github.koyatofu.astr.data.conversation
 
+import io.github.koyatofu.astr.data.crypto.TextCipher
 import io.github.koyatofu.astr.data.dataCatching
 import java.time.LocalDate
 import javax.inject.Inject
@@ -7,22 +8,23 @@ import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** 端末のデータベースだけに置く議事録。 */
+/** 端末のデータベースだけに置く議事録。本文と要約は、暗号にして置く。 */
 internal class OfflineFirstConversationRepository @Inject constructor(
     private val dao: ConversationDao,
-    private val clock: Clock
+    private val clock: Clock,
+    private val cipher: TextCipher
 ) : ConversationRepository {
     override suspend fun currentSession(sessionDate: LocalDate): Result<ChatSession> =
         dataCatching {
-            dao.currentSession(sessionDate, clock.now()).toModel()
+            dao.currentSession(sessionDate, clock.now()).toReadable()
         }
 
     override fun observeSession(id: Long): Flow<ChatSession?> = dao.observeSession(id).map {
-        it?.toModel()
+        it?.toReadable()
     }
 
     override fun observeMessages(sessionId: Long): Flow<List<Message>> =
-        dao.observeMessages(sessionId).map { rows -> rows.map { it.toModel() } }
+        dao.observeMessages(sessionId).map { rows -> rows.map { it.toReadable() } }
 
     override suspend fun addMessage(message: NewMessage): Result<Long> = dataCatching {
         dao.insertMessage(
@@ -31,7 +33,7 @@ internal class OfflineFirstConversationRepository @Inject constructor(
                 createdAt = message.createdAt,
                 speaker = message.speaker,
                 input = message.input,
-                text = message.text,
+                text = message.text.encrypted(),
                 status = message.status
             )
         )
@@ -45,7 +47,7 @@ internal class OfflineFirstConversationRepository @Inject constructor(
             }
             val changed = dao.finishPending(
                 messageId,
-                reply.text,
+                reply.text.encrypted(),
                 reply.status,
                 reply.failure
             )
@@ -56,10 +58,46 @@ internal class OfflineFirstConversationRepository @Inject constructor(
         sessionId: Long,
         summary: String,
         summarizedMessageId: Long
-    ): Result<Unit> = dataCatching { dao.saveSummary(sessionId, summary, summarizedMessageId) }
+    ): Result<Unit> = dataCatching {
+        dao.saveSummary(sessionId, summary.encrypted(), summarizedMessageId)
+    }
 
     override suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int> =
         dataCatching {
-            dao.failAllPending(cause, text)
+            dao.failAllPending(cause, text.encrypted())
         }
+
+    override fun observeSessions(): Flow<List<SessionSummary>> = dao.observeSessions()
+
+    override suspend fun deleteSession(id: Long, today: LocalDate): Result<DeletedSession> =
+        dataCatching { dao.deleteSession(id, today) }
+
+    override suspend fun encryptOldTexts(): Result<Unit> = dataCatching {
+        dao.plainSummaries().forEach { dao.replaceSummary(it.id, it.text, it.text.encrypted()) }
+        var after = 0L
+        while (true) {
+            val rows = dao.plainMessages(after).ifEmpty { break }
+            rows.forEach { dao.replaceMessage(it.id, it.text, it.text.encrypted()) }
+            after = rows.last().id
+        }
+    }
+
+    // 返事待ちの行の空の文字は、そのまま置く
+    private suspend fun String.encrypted() = if (isEmpty()) this else cipher.encrypt(this)
+
+    private suspend fun ChatSessionEntity.toReadable(): ChatSession {
+        val plain = summary?.let { cipher.decrypt(it) }
+        // 要約が読めなくなっていたら、まだ要約していないものとして扱う
+        return toModel().copy(
+            summary = plain,
+            summarizedMessageId = summarizedMessageId.takeIf { plain != null }
+        )
+    }
+
+    private suspend fun MessageEntity.toReadable(): Message =
+        toModel().copy(text = cipher.decrypt(text) ?: LOST)
+
+    private companion object {
+        const val LOST = "（読めなくなった発言）"
+    }
 }

@@ -37,7 +37,10 @@ internal class KeystoreSecretCipher @Inject constructor() : SecretCipher {
         return cipher.doFinal(secret.data)
     }
 
-    private fun key(): SecretKey {
+    // 同時に作ると、後の鍵が前の鍵を上書きし、前の鍵で書いたものを読めなくなる
+    private fun key(): SecretKey = synchronized(KEY_LOCK) { findOrMakeKey() }
+
+    private fun findOrMakeKey(): SecretKey {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
@@ -56,6 +59,7 @@ internal class KeystoreSecretCipher @Inject constructor() : SecretCipher {
     }
 
     private companion object {
+        val KEY_LOCK = Any()
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "astr_api_key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

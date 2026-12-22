@@ -4,7 +4,9 @@ import io.github.koyatofu.astr.arch.remote.CallLog
 import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.arch.remote.Remote
+import io.github.koyatofu.astr.data.memory.MemoryCategory
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
+import io.github.koyatofu.astr.feature.memory.MemoryFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,6 +19,7 @@ import kotlin.time.Instant
 class AiRemote @Inject constructor(
     private val quiet: QuietModeFeature,
     private val alarms: AlarmFeature,
+    private val memory: MemoryFeature,
     log: CallLog,
     clock: Clock
 ) : Remote(Caller.Ai, log, clock) {
@@ -30,4 +33,29 @@ class AiRemote @Inject constructor(
     /** [id] が null なら、鳴っているものを全部。 */
     suspend fun stopTimer(id: Long?): Receipt<Unit> =
         press("timer.stop", id) { alarms.stopTimer(it, id) }
+
+    /** 文は利用者のことなので、呼び出しの記録には残さない。 */
+    suspend fun addMemory(category: MemoryCategory, text: String): Receipt<Unit> =
+        press("memory.add", category) { memory.add(it, category, text) }
+
+    /** [answeredAt] は、双子が今答えている利用者の発言の日時。進行役が付ける。 */
+    suspend fun reviseMemory(
+        id: Long,
+        category: MemoryCategory,
+        text: String,
+        answeredAt: Instant?
+    ): Receipt<Unit> = press("memory.revise", id to category) {
+        memory.revise(it, id, category, text, answeredAt)
+    }
+
+    /** 消さずに、確認待ちにする。 */
+    suspend fun deleteMemory(id: Long): Receipt<Unit> =
+        press("memory.delete", id) { memory.delete(it, id) }
+
+    /** [answeredAt] は、聞いた後の利用者の発言の日時。進行役が付ける。 */
+    suspend fun confirmDeleteMemory(answeredAt: Instant?): Receipt<Unit> =
+        press("memory.confirm_delete", answeredAt) { memory.confirmDeleteByAi(it, answeredAt) }
+
+    suspend fun cancelDeleteMemory(): Receipt<Unit> =
+        press("memory.cancel_delete") { memory.cancelDelete(it) }
 }

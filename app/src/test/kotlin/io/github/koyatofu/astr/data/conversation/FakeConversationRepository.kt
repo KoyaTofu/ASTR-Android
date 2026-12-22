@@ -6,6 +6,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /** テスト用の会話。メモリに持つだけ。失敗を試すときは [failWrites] を true にする。 */
@@ -19,7 +20,18 @@ class FakeConversationRepository : ConversationRepository {
 
     override suspend fun currentSession(sessionDate: LocalDate): Result<ChatSession> = write {
         sessions.value.lastOrNull { it.sessionDate == sessionDate }
-            ?: ChatSession(sessions.value.size + 1L, sessionDate, START, null, null, null)
+            ?: ChatSession(
+                (
+                    sessions.value.maxOfOrNull {
+                        it.id
+                    } ?: 0
+                    ) + 1,
+                sessionDate,
+                START,
+                null,
+                null,
+                null
+            )
                 .also { sessions.value += it }
     }
 
@@ -81,6 +93,36 @@ class FakeConversationRepository : ConversationRepository {
             }
             pending
         }
+
+    override fun observeSessions(): Flow<List<SessionSummary>> =
+        combine(sessions, messages) { sessions, messages ->
+            sessions.reversed().mapNotNull { session ->
+                val rows = messages.filter { it.sessionId == session.id }
+                if (rows.isEmpty()) return@mapNotNull null
+                val utterances = rows.count { it.speaker == Speaker.USER }
+                SessionSummary(session.id, session.sessionDate, utterances)
+            }
+        }
+
+    override suspend fun deleteSession(id: Long, today: LocalDate): Result<DeletedSession> = write {
+        val session = sessions.value.find { it.id == id }
+        when {
+            session == null -> DeletedSession.NOT_FOUND
+
+            session.sessionDate == today -> DeletedSession.TODAY
+
+            messages.value.any { it.sessionId == id && it.status == MessageStatus.PENDING } ->
+                DeletedSession.WAITING
+
+            else -> {
+                messages.value = messages.value.filter { it.sessionId != id }
+                sessions.value -= session
+                DeletedSession.DELETED
+            }
+        }
+    }
+
+    override suspend fun encryptOldTexts(): Result<Unit> = Result.success(Unit)
 
     private suspend fun <T> write(block: () -> T): Result<T> {
         delay(writeDelay)

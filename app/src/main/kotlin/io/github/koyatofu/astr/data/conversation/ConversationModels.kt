@@ -1,5 +1,6 @@
 package io.github.koyatofu.astr.data.conversation
 
+import androidx.room.ColumnInfo
 import java.time.LocalDate
 import kotlin.time.Instant
 
@@ -16,6 +17,25 @@ data class ChatSession(
     val summary: String?,
     val summarizedMessageId: Long?
 )
+
+/** 議事録の一覧の 1 件。[utterances] は、利用者の発言の数。 */
+data class SessionSummary(
+    val id: Long,
+    @ColumnInfo(name = "session_date") val sessionDate: LocalDate,
+    val utterances: Int
+)
+
+/** 会話セッションを消そうとした結果。 */
+enum class DeletedSession {
+    DELETED,
+
+    /** 今日の会話なので、消さなかった。 */
+    TODAY,
+
+    /** 返事待ちの行があるので、消さなかった。 */
+    WAITING,
+    NOT_FOUND
+}
 
 /** 議事録の 1 行。発言 1 つ、または返事 1 つ。 */
 data class Message(

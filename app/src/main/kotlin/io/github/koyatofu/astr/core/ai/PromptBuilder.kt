@@ -21,9 +21,12 @@ import kotlinx.serialization.json.put
  * AI に送るものを、仕様書の 6 章の順に組み立てる部品。状態は持たない。
  *
  * 1. 双子への指示と道具の説明（毎回同じ。キャッシュの印を付ける）
- * 2. 会話セッションの要約（まとめ直すときだけ変わる。キャッシュの印を付ける）
- * 3. 直近の往復（そのまま）
- * 4. 今の発言（キャッシュの印を付け、次の回に 3 と合わせて安く読めるようにする）
+ * 2. 覚えていること（覚えたり直したりしたときだけ変わる。キャッシュの印を付ける）
+ * 3. 会話セッションの要約（まとめ直すときだけ変わる。キャッシュの印を付ける）
+ * 4. 直近の往復（そのまま）
+ * 5. 今の発言（キャッシュの印を付け、次の回に 4 と合わせて安く読めるようにする）
+ *
+ * キャッシュの印は、1 回に 4 つまでしか付けられない。
  *
  * 声の会話中かどうかは毎回変わりうるので、印の後ろに置く。
  */
@@ -34,7 +37,7 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
      *
      * [history] は会話セッションの議事録で、最後の行が今の発言。
      * 要約済みの行、返事待ちの行、失敗した返事は送らない。
-     * [situation] は、動いているタイマーなどの今の様子。
+     * [situation] は、動いているタイマーなどの今の様子。[knowledge] は、ユーザーについて覚えていること。
      * 発言の頭に、発言した時刻を付ける。今の時刻を指示に入れると、毎回キャッシュが外れるため。
      */
     fun conversationRequest(
@@ -43,11 +46,13 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
         history: List<Message>,
         inVoice: Boolean,
         tools: List<LlmTool> = emptyList(),
-        situation: String? = null
+        situation: String? = null,
+        knowledge: String? = null
     ): LlmRequest = LlmRequest(
         model = settings.model,
         system = listOfNotNull(
             PromptBlock(INSTRUCTION, cached = true),
+            knowledge?.let { PromptBlock(it, cached = true) },
             session.summary?.let { PromptBlock("$SUMMARY_HEADER\n$it", cached = true) },
             PromptBlock(
                 listOfNotNull(if (inVoice) VOICE_MODE else TEXT_MODE, situation).joinToString("\n")

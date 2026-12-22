@@ -6,6 +6,7 @@ import io.github.koyatofu.astr.core.ai.FallbackLines
 import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.core.mode.ModeController
 import io.github.koyatofu.astr.core.network.NetworkMonitor
+import io.github.koyatofu.astr.core.time.toSessionDate
 import io.github.koyatofu.astr.core.voice.Heard
 import io.github.koyatofu.astr.core.voice.HearingProblem
 import io.github.koyatofu.astr.core.voice.SpeechOutput
@@ -30,7 +31,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaInstant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -586,8 +586,7 @@ class TwinFrontDesk @Inject constructor(
 
     // 日の区切り（午前 4 時など）で数えた今日
     private fun today(config: AstrSettings): LocalDate =
-        clock.now().toJavaInstant().atZone(zone.get())
-            .minusHours(config.dayBoundaryHour.toLong()).toLocalDate()
+        clock.now().toSessionDate(zone.get(), config.dayBoundaryHour)
 
     private fun rejected(reason: Notice, text: String): Receipt<Nothing> {
         notice = reason
