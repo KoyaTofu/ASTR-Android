@@ -23,7 +23,7 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 | [docs/testing.md](docs/testing.md) | テストの種類と置き場所、仕様書の項目とテストを結ぶ番号、テストコードの書き方 | テストを書くとき、仕様書にテストの項目を書くとき |
 | [docs/alignment.md](docs/alignment.md) | 人が AI に依頼するときの進め方。認識合わせシート、誰が決めるか、届け方、不具合の扱い | AI に作業を頼むとき、不具合を伝えるとき |
 | [docs/glossary.md](docs/glossary.md) | 文書とコメントで使う言葉の意味と、使わない言い方 | 言葉の意味を確かめたいとき、新しい言葉を足すとき |
-| [docs/decisions.md](docs/decisions.md) | これまでの判断と、その理由 | 決まったことを変えたくなったとき、理由を確かめたいとき |
+| [docs/adr/README.md](docs/adr/README.md) | これまでの判断と、その理由 | 決まったことを変えたくなったとき、理由を確かめたいとき |
 | [docs/ai-development.md](docs/ai-development.md) | AI 駆動開発の進め方と根拠、今後の懸念点 | 開発の進め方や、指示ファイルの書き方を変えるとき |
 | [docs/voice-wake-constraints.md](docs/voice-wake-constraints.md) | 声かけで起動するための Android の制約 | ウェイクワード、マイク、常駐サービスを扱うとき |
 | [docs/guides/api-key.md](docs/guides/api-key.md) | 会話に使う Claude の API キーの作り方と扱い方。アプリの設定画面からリンクする | API キーを用意するとき、作り直すとき |
