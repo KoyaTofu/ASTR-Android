@@ -84,7 +84,7 @@ AI を 1 回呼ぶごとに 1 行です。
 | --- | --- | --- | --- | --- | --- | --- |
 | 主キー | 使用量 ID | id | INTEGER | | 自動採番 | |
 | 索引 | 呼び出し日時 | created_at | INTEGER | | – | |
-| | 用途 | purpose | TEXT | | – | `CONVERSATION`（会話の返事）、`SUMMARY`（要約） |
+| | 用途 | purpose | TEXT | | – | `CONVERSATION`（会話の返事）、`SUMMARY`（要約）、`PERSONALITY`（性格の土台を作る） |
 | | モデル名 | model | TEXT | | – | 例：`claude-haiku-5-5` |
 | | 入力トークン数 | input_tokens | INTEGER | | – | |
 | | 出力トークン数 | output_tokens | INTEGER | | – | |

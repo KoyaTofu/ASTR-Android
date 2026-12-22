@@ -41,6 +41,7 @@
 | 設定と API キー | [profile-settings.md](specs/profile-settings.md) | API キー、目安額、ドル円レートの機能のシート |
 | 聞かないモードと時間割 | [quiet-timetable.md](specs/quiet-timetable.md) | 聞かないモード、時間割の予定と例外日のシート |
 | タイマー | [timer.md](specs/timer.md) | タイマーをかける、止める機能のシート |
+| 双子のプロフィールとはじめて使う日 | [twin-profile.md](specs/twin-profile.md) | 名前、話し方、性格と、はじめての設定の流れのシート |
 | 記憶 | [memory.md](specs/memory.md) | 覚えていることと議事録を扱う機能のシート |
 | 推測の記録 | [guesses.md](specs/guesses.md) | 試作で、AI が推測で埋めた所の一覧 |
 | 基本の会話のデータ | [basic-conversation-data.md](specs/basic-conversation-data.md) | 会話で保存するデータの表 |
