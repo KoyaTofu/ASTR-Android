@@ -16,7 +16,7 @@ ASTR は、AI と意思疎通するための Android アプリです。名前は
 | [AGENTS.md](AGENTS.md) | AI コーディングエージェント向けの指示（技術スタック、コマンド、規約）。`CLAUDE.md` はこれを読み込むだけ | エージェントは毎回読む。人間は決まりを確かめたいとき |
 | [docs/concept-mindmap.md](docs/concept-mindmap.md) | 構想のマインドマップで ◎ と × を付けた結果と、その後に決めたこと | ASTR が何を目指し、何をしないかを確かめたいとき |
 | [docs/user-scenarios.md](docs/user-scenarios.md) | 想定される使い方。はじめて使う日、一日の流れ、場面をまたぐ仕組み | 機能の目的や使われる場面を確かめたいとき |
-| [docs/features.md](docs/features.md) | ユースケース（UC。文書の中の番号は F のまま）、部品（C）、AI の道具（T）の番号つき一覧と、試作か後回しか | 仕様書を書くとき、番号で機能を指すとき |
+| [docs/features.md](docs/features.md) | ユースケース（UC。文書の中の番号は F のまま）、部品（C）、AI の道具（T）の番号つき一覧と、試作か後回しか | 仕様書を書くとき、番号でユースケース・部品・道具を指すとき |
 | [docs/architecture.md](docs/architecture.md) | アプリ全体の設計（ワンウェイデザインとリモコンデザイン、層、処理の例、失敗への備え、パッケージ） | 新しい機能を考えるとき、仕様書を書くとき |
 | [docs/architecture-base.md](docs/architecture-base.md) | 層ごとの土台クラスとファイルの置き場所、弱点への対策 | `arch/` の土台を作るとき、機能のクラスを作るとき |
 | [docs/data-tables.md](docs/data-tables.md) | データの表の列、項目名と列名の付け方、値の保存の形 | 仕様書でデータベース、設定、受け渡すデータの形を決めるとき |
