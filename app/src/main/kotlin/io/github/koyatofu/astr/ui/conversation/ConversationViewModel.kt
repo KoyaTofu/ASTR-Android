@@ -1,0 +1,97 @@
+package io.github.koyatofu.astr.ui.conversation
+
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.koyatofu.astr.arch.caller.AstrViewModel
+import io.github.koyatofu.astr.arch.remote.Receipt
+import io.github.koyatofu.astr.core.voice.MicrophoneGate
+import io.github.koyatofu.astr.data.conversation.ConversationRepository
+import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
+import io.github.koyatofu.astr.frontdesk.TwinFrontDesk
+import io.github.koyatofu.astr.remote.UserRemote
+import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * 会話の画面の ViewModel。
+ *
+ * 会話のボタンは窓口係を直接呼び、設定に関わるボタンは UserRemote を押す。議事録は読むだけ。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class ConversationViewModel @Inject constructor(
+    remote: UserRemote,
+    profile: TwinProfileFeature,
+    gate: MicrophoneGate,
+    conversations: ConversationRepository,
+    private val desk: TwinFrontDesk
+) : AstrViewModel<UserRemote>(remote) {
+    private val _uiState = MutableStateFlow(ConversationUiState())
+    val uiState: StateFlow<ConversationUiState> = _uiState.asStateFlow()
+
+    init {
+        desk.state
+            .onEach { state -> _uiState.update { it.copy(desk = state) } }
+            .launchIn(viewModelScope)
+        desk.state.map { it.sessionId }
+            .distinctUntilChanged()
+            .flatMapLatest { id ->
+                // 読めなければ、吹き出しを出さない
+                id?.let { conversations.observeMessages(it).catch { emit(emptyList()) } }
+                    ?: flowOf(emptyList())
+            }
+            .onEach { rows -> _uiState.update { it.copy(messages = rows) } }
+            .launchIn(viewModelScope)
+        gate.state
+            .onEach { inUse -> _uiState.update { it.copy(microphoneInUse = inUse) } }
+            .launchIn(viewModelScope)
+        profile.changes
+            .onEach { change ->
+                _uiState.update { it.copy(budgetNotice = change.state.budgetNotice) }
+            }
+            .launchIn(viewModelScope)
+        press({ loadProfile() })
+    }
+
+    /** 画面が見えるようになるたびに呼ぶ。日が変わっていたら、今日の会話に切り替わる。 */
+    fun onStart() = call { open() }
+
+    fun onStartVoice() = call { startVoice() }
+
+    fun onStopSpeaking() = call { stopSpeaking() }
+
+    fun onEndVoice() = call { endVoice() }
+
+    fun onRetry() = call { retryLast() }
+
+    fun onDismissNotice() = call { dismissNotice() }
+
+    fun onDismissBudgetNotice() = press({ dismissBudgetNotice() })
+
+    fun onDraftChanged(text: String) = call { setDraftPresent(text.isNotBlank()) }
+
+    fun onSend(text: String) {
+        viewModelScope.launch {
+            if (desk.send(text) is Receipt.Done) _uiState.update { it.copy(sentText = text) }
+        }
+    }
+
+    /** 画面が入力欄を片付けたら呼ぶ。 */
+    fun onInputCleared() = _uiState.update { it.copy(sentText = null) }
+
+    private fun call(button: suspend TwinFrontDesk.() -> Unit) {
+        viewModelScope.launch { desk.button() }
+    }
+}

@@ -7,6 +7,29 @@
     <!-- AI を呼ぶ前に、ネットにつながっているかを確かめるため -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- 声で話すため -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 画面を閉じても、声の会話を続けるため -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- 声の会話中であることを、通知で見せるため -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 音声認識も読み上げも別のアプリが行うので、見つけられるようにする -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <!-- 文字だけでも話せるので、マイクのない端末にも入れられる -->
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
     <application
         android:name=".AstrApplication"
         android:allowBackup="false"
@@ -26,6 +49,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".entry.AstrVoiceService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     </application>
 
 </manifest>

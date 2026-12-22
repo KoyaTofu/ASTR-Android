@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FF1B1B2F</color>
+    <!-- 描画が始まる前の背景。AstrTheme の背景と同じ色 -->
+    <color name="night">#FF0E1320</color>
 </resources>
