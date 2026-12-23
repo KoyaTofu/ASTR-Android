@@ -106,7 +106,7 @@ internal fun OnboardingScreen(
                 )
                 uiState.problem?.let {
                     Text(
-                        stringResource(R.string.problem, it),
+                        it,
                         color = MaterialTheme.colorScheme.error
                     )
                 }

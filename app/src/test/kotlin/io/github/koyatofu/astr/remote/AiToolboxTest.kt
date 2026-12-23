@@ -50,7 +50,7 @@ class AiToolboxTest {
     /**
      * 番号：TEST-QUIET-05
      * 確かめること：おかしな値では始めず、解除の道具がないこと。
-     * 成功の条件：値がおかしいと返り、モードは通常のまま。前より早い時刻を頼まれたら、早められないと返る。
+     * 成功の条件：値がおかしいと返り、モードは通常のまま。前より早い時刻を頼まれたら、その時刻に変わる。
      */
     @Test
     fun startQuietMode_badValuesAndNoRelease() = runTest {
@@ -71,14 +71,14 @@ class AiToolboxTest {
 
         x.use("start_quiet_mode", """{"minutes": 60}""")
         val text = x.use("start_quiet_mode", """{"minutes": 10}""")
-        assertTrue(text, "早められない" in text && "10:00 まで" in text)
+        assertTrue(text, "9:10 まで" in text)
 
         // 時間割の聞かない時間の中では、自動で終わるように伝えない
         x.quietParts.addQuietTime("08:00", "09:30")
         x.events.syncQuietMode()
         val inQuietTime = x.use("start_quiet_mode", """{"until": "12:00"}""")
         assertTrue(inQuietTime, "解除するまで聞かない" in inQuietTime)
-        assertTrue(inQuietTime, "9:30 までは解除もできない" in inQuietTime)
+        assertTrue(inQuietTime, "時間割の聞かない時間に重なる" in inQuietTime)
         assertFalse(x.toolbox.tools.any { "release" in it.name })
         assertTrue("その道具はない" in x.use("release_quiet_mode", "{}"))
         assertEquals(AstrMode.QUIET, x.quiet.state.mode)
@@ -189,7 +189,7 @@ class AiToolboxTest {
         val x = RemoteFixture()
         assertEquals(null, x.toolbox.situation())
         val text = x.use("start_timer", """{"seconds": 180, "label": "パスタ"}""")
-        assertTrue(text, "9:03:00" in text)
+        assertTrue(text, "9:03:00" in text && "「3分のタイマーをかけたよ」" in text)
         assertEquals(
             "動いているタイマー：\n番号 1、パスタ、12/23 9:03:00 に鳴る",
             x.toolbox.situation()

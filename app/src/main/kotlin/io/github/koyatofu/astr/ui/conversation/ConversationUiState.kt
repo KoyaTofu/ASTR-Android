@@ -23,11 +23,13 @@ data class ConversationUiState(
     val budgetNotice: BudgetNotice? = null,
     /** 聞かないモード中の案内。 */
     val quiet: QuietBanner? = null,
+    /** 聞かないモードを解除していいかを聞いている。 */
+    val quietAsk: QuietAsk? = null,
     val timers: List<TimerRow> = emptyList(),
     /** 消していいかを聞いている記憶。 */
     val pendingForget: PendingForget? = null,
-    /** 忘れるボタンが断られたか失敗した理由。 */
-    val forgetProblem: String? = null,
+    /** ボタンが断られたか失敗したときの言葉。 */
+    val problem: String? = null,
     /** 「アラームとリマインダー」の権限を付けてもらう案内を出す。 */
     val needsExactAlarm: Boolean = false,
     /** 送っている最中。続けて押しても、2 回送らない。 */
@@ -89,8 +91,17 @@ sealed interface ChatRow {
     }
 }
 
-/** 聞かないモード中の案内。[until] が null なら、解除するまで。[releasable] でなければ時間割の聞かない時間の中。 */
-data class QuietBanner(val until: String?, val releasable: Boolean)
+/** 聞かないモード中の案内。[until] が null なら、解除するまで。[byTimetable] なら時間割の聞かない時間の中。 */
+data class QuietBanner(val until: String?, val byTimetable: Boolean)
+
+/** 解除の確認を出すきっかけ。 */
+enum class QuietAsk {
+    /** 時間割の聞かない時間の中で「解除」を押した。 */
+    RELEASE,
+
+    /** 聞かないモード中に「話す」を押した。解除したら話し始める。 */
+    TALK
+}
 
 /** 動いているタイマー。[remaining] は残り時間で、鳴っていれば null。 */
 data class TimerRow(val id: Long, val label: String?, val remaining: String?)

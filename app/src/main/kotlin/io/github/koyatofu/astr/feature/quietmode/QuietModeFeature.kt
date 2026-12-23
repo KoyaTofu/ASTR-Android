@@ -18,11 +18,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -65,25 +67,31 @@ class QuietModeFeature @Inject constructor(
         val untilReleased = before.isFailure || timetable == null ||
             calculator.quietEndAt(timetable, now) != null ||
             missedStart(before.getOrNull(), timetable, now)
-        val last = before.getOrNull()?.takeIf { it.on }
-        val end = when {
-            untilReleased || until == null -> null
-            last == null -> until
-            else -> last.until?.let { maxOf(it, until) }
-        }
+        // もう聞かないモード中でも、後から言われた時刻で上書きする。延ばすのも早めるのも同じ
+        val end = if (untilReleased) null else until
         return apply(QuietStatus(on = true, until = end, syncedAt = now), timetable)
     }
 
-    /** 聞かないモードを解除する（F-016）。 */
-    suspend fun release(call: Call): Receipt<Unit> = handle(call) {
-        if (state.mode == AstrMode.NORMAL) return@handle Receipt.Rejected("聞かないモードでない")
+    /**
+     * 聞かないモードを解除する（F-016）。
+     *
+     * 時間割の聞かない時間の中なら、[confirmed] のときだけ解除する。次の聞かない時間からは、また始まる。
+     */
+    suspend fun release(call: Call, confirmed: Boolean): Receipt<Unit> = handle(call) {
+        if (mode.current() == AstrMode.NORMAL) {
+            return@handle Receipt.Rejected("聞かないモードでない")
+        }
         val now = clock.now()
         val timetable = readTimetable()
             ?: return@handle Receipt.Failed(IllegalStateException("時間割が読めない"))
-        if (calculator.quietEndAt(timetable, now) != null) {
-            return@handle Receipt.Rejected("時間割の聞かない時間の中")
+        val quietEnd = calculator.quietEndAt(timetable, now)
+        if (quietEnd != null && !confirmed) {
+            return@handle Receipt.NeedsConfirmation("時間割の聞かない時間の中")
         }
-        apply(QuietStatus(on = false, until = null, syncedAt = now), timetable)
+        apply(
+            QuietStatus(on = false, until = null, syncedAt = now, releasedUntil = quietEnd),
+            timetable
+        )
     }
 
     /** 今の時刻に合わせる（F-017）。[timetableEdited] なら、過ぎた時間の分は取り戻さない。 */
@@ -99,7 +107,8 @@ class QuietModeFeature @Inject constructor(
         }
         val last = before.getOrNull()
         val lookBack = !timetableEdited || state.mode == AstrMode.UNKNOWN
-        val quietTime = calculator.quietEndAt(timetable, now) != null ||
+        val released = last?.releasedUntil?.takeIf { !last.on && it > now && !last.isAhead(now) }
+        val quietTime = (released == null && calculator.quietEndAt(timetable, now) != null) ||
             (lookBack && missedStart(last, timetable, now))
         val next = when {
             quietTime -> QuietStatus(on = true, until = null, syncedAt = now)
@@ -107,7 +116,8 @@ class QuietModeFeature @Inject constructor(
             last != null && last.on && (last.until == null || last.until > now) ->
                 last.copy(syncedAt = now)
 
-            else -> QuietStatus(on = false, until = null, syncedAt = now)
+            else ->
+                QuietStatus(on = false, until = null, syncedAt = now, releasedUntil = released)
         }
         apply(next, timetable)
     }
@@ -119,11 +129,11 @@ class QuietModeFeature @Inject constructor(
     ): Receipt<Unit> {
         val now = next.syncedAt
         val quietEnd = timetable?.let { calculator.quietEndAt(it, now) }
-        val nextStart = timetable?.let { calculator.nextQuietStart(it, now) }
+        val nextStart = timetable?.let { nextStart(it, now, next.releasedUntil) }
         // もう通常だったなら、保存に失敗しても通常のままにする
         val alreadyNormal = state.mode == AstrMode.NORMAL
         if (next.on) show(next, quietEnd, nextStart)
-        val written = withTimeoutOrNull(STORE_LIMIT) { saved.save(next) }
+        val written = withTimeoutOrNull(STORE_LIMIT) { saveWithRetry(next) }
             ?: Result.failure(IllegalStateException("端末の保存先が返らない"))
         if (!next.on && (written.isSuccess || alreadyNormal)) {
             status = next
@@ -136,6 +146,25 @@ class QuietModeFeature @Inject constructor(
         waker.wakeQuietAt(state.nextCheck(nextStart))
         return written.fold({ Receipt.Done(Unit) }, { Receipt.Failed(it) })
     }
+
+    // 一度の失敗では、利用者にやり直しを頼まない
+    private suspend fun saveWithRetry(next: QuietStatus): Result<Unit> {
+        var written = saved.save(next)
+        repeat(SAVE_RETRIES) {
+            if (written.isSuccess) return written
+            delay(RETRY_GAP)
+            written = saved.save(next)
+        }
+        return written
+    }
+
+    // 途中で解除した聞かない時間は飛ばす。その後に続く予定が足されていれば、終わりの時刻から始まる
+    private fun nextStart(timetable: Timetable, now: Instant, releasedUntil: Instant?): Instant? =
+        when {
+            releasedUntil == null -> calculator.nextQuietStart(timetable, now)
+            calculator.quietEndAt(timetable, releasedUntil) != null -> releasedUntil
+            else -> calculator.nextQuietStart(timetable, releasedUntil)
+        }
 
     // 待ちきれなかった「通常」が後から書かれても、次に動き出したときに解けないように、今の状態で上書きする
     private suspend fun keepQuiet() {
@@ -155,7 +184,20 @@ class QuietModeFeature @Inject constructor(
         listOfNotNull(nextStart, quietEnd, until).minOrNull()
 
     private fun missedStart(last: QuietStatus?, timetable: Timetable, now: Instant) =
-        last != null && calculator.quietStartedBetween(timetable, last.syncedAt, now)
+        last != null && calculator.quietStartedBetween(
+            timetable,
+            // 途中で解除した聞かない時間は、見逃したものに数えない
+            maxOf(
+                last.syncedAt,
+                last.releasedUntil?.takeIf {
+                    !last.isAhead(now)
+                } ?: last.syncedAt
+            ),
+            now
+        )
+
+    // 時計が戻された。前の日に解除した印が、別の聞かない時間に効かないようにする
+    private fun QuietStatus.isAhead(now: Instant) = now < syncedAt - CLOCK_SLACK
 
     /** 今の状態と時間割。両方を同時に読み、合わせて [STORE_LIMIT] までしか待たない。 */
     private suspend fun read(): Pair<Result<QuietStatus?>, Timetable?> = coroutineScope {
@@ -176,6 +218,11 @@ class QuietModeFeature @Inject constructor(
         /** 読むのと書くのを合わせて、機能の 5 秒に収まるようにする。 */
         val STORE_LIMIT = 2.seconds
         val KEEP_LIMIT = 500.milliseconds
+        const val SAVE_RETRIES = 2
+        val RETRY_GAP = 200.milliseconds
+
+        /** 時計の細かい合わせ直しは、戻されたとみなさない。 */
+        val CLOCK_SLACK = 1.minutes
 
         /** 断られるとマイクが開いたままになるので、10 秒まで待つ。言い直しは、そのまま行う。 */
         object NoConflict : ConflictPolicy(waitTimeout = 10.seconds) {
@@ -189,6 +236,6 @@ data class QuietState(
     val mode: AstrMode = AstrMode.UNKNOWN,
     /** 終わる時刻。聞かないモード中に null なら、解除するまで。 */
     val until: Instant? = null,
-    /** 時間割の聞かない時間の中なら、その終わり。この間は解除できない。 */
+    /** 時間割の聞かない時間の中なら、その終わり。この間の解除には確認が要る。 */
     val quietEnd: Instant? = null
 )

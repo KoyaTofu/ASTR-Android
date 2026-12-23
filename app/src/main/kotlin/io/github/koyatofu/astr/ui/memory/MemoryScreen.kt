@@ -147,7 +147,7 @@ private fun TopBar(transcript: Transcript?, actions: MemoryActions) {
 private fun Problem(reason: String?) {
     if (reason == null) return
     Text(
-        stringResource(R.string.problem, reason),
+        reason,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(16.dp)
     )
@@ -309,7 +309,7 @@ private fun EditDialog(editing: EditingMemory, problem: String?, actions: Memory
                 }
                 if (problem != null) {
                     Text(
-                        stringResource(R.string.problem, problem),
+                        problem,
                         color = MaterialTheme.colorScheme.error
                     )
                 }

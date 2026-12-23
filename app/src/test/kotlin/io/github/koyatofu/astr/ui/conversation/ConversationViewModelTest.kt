@@ -1,6 +1,7 @@
 package io.github.koyatofu.astr.ui.conversation
 
 import io.github.koyatofu.astr.core.ai.LlmEvent
+import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.core.voice.Heard
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.conversation.InputKind
@@ -13,6 +14,7 @@ import io.github.koyatofu.astr.frontdesk.Activity
 import io.github.koyatofu.astr.frontdesk.DeskFixture
 import io.github.koyatofu.astr.frontdesk.Notice
 import io.github.koyatofu.astr.remote.RemoteFixture
+import io.github.koyatofu.astr.ui.TRY_AGAIN
 import java.time.YearMonth
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -104,11 +106,11 @@ class ConversationViewModelTest {
         forget(2)
         x.vm.onForget(1)
         runCurrent()
-        assertEquals("確認している記憶が変わった", x.ui.forgetProblem)
+        assertEquals("できなかったよ（確認している記憶が変わった）", x.ui.problem)
         assertEquals("二", x.ui.pendingForget?.text)
         x.vm.onForget(2)
         runCurrent()
-        assertNull(x.ui.forgetProblem)
+        assertNull(x.ui.problem)
         assertNull(x.ui.pendingForget)
         assertEquals(listOf("一"), memories.texts)
 
@@ -295,8 +297,8 @@ class ConversationViewModelTest {
 
     /**
      * 番号：TEST-QUIET-14
-     * 確かめること：聞かないモード中に「話す」を押すと、解除して話し始めること。
-     * 成功の条件：案内に終わる時刻が出て、「話す」で案内が消え、聞き取り中になる。
+     * 確かめること：聞かないモード中に「話す」を押すと、確認の後に、解除して話し始めること。
+     * 成功の条件：「やめる」なら聞かないまま。OK なら案内が消え、聞き取り中になる。窓口係の案内は残らない。
      */
     @Test
     fun startVoice_releasesQuietMode() = screenTest { x ->
@@ -304,18 +306,31 @@ class ConversationViewModelTest {
         x.events.syncQuietMode()
         x.vm.onStartQuiet(QuietLength.For(30.minutes))
         runCurrent()
-        assertTrue(checkNotNull(x.ui.quiet).releasable)
+        assertFalse(checkNotNull(x.ui.quiet).byTimetable)
         assertNotNull(x.ui.quiet?.until)
 
         x.vm.onStartVoice()
         runCurrent()
+        assertEquals(QuietAsk.TALK, x.ui.quietAsk)
+        assertNull(x.ui.desk.notice)
+        x.vm.onKeepQuiet()
+        runCurrent()
+        assertNull(x.ui.quietAsk)
+        assertEquals(Activity.IDLE, x.ui.desk.activity)
+        assertNotNull(x.ui.quiet)
+
+        x.vm.onStartVoice()
+        runCurrent()
+        x.vm.onConfirmRelease()
+        runCurrent()
         assertNull(x.ui.quiet)
+        assertNull(x.ui.quietAsk)
         assertEquals(Activity.LISTENING, x.ui.desk.activity)
 
         x.vm.onStartQuiet(QuietLength.Forever)
         runCurrent()
         assertEquals(Activity.IDLE, x.ui.desk.activity)
-        assertEquals(QuietBanner(null, releasable = true), x.ui.quiet)
+        assertEquals(QuietBanner(null, byTimetable = false), x.ui.quiet)
         x.vm.onReleaseQuiet()
         runCurrent()
         assertNull(x.ui.quiet)
@@ -352,20 +367,57 @@ class ConversationViewModelTest {
 
     /**
      * 番号：TEST-QUIET-14
-     * 確かめること：時間割の聞かない時間の中では、「話す」を押しても解除しないこと。
-     * 成功の条件：マイクは開かず、窓口係の案内が出る。
+     * 確かめること：時間割の聞かない時間の中でも、確認の後に解除できること。
+     * 成功の条件：「解除」も「話す」も確認が出て、押すまでは聞かないまま。「話す」に OK なら聞き取り中になる。
      */
     @Test
-    fun startVoice_inQuietTime_showsNotice() = screenTest { x ->
+    fun quietTime_isReleasedAfterAsking() = screenTest { x ->
         x.f.saveKey()
         x.remotes.quietParts.addQuietTime("00:00", "23:59")
         x.events.syncQuietMode()
+        runCurrent()
+        assertTrue(checkNotNull(x.ui.quiet).byTimetable)
+        x.vm.onReleaseQuiet()
+        runCurrent()
+        assertEquals(QuietAsk.RELEASE, x.ui.quietAsk)
+        assertEquals(AstrMode.QUIET, x.f.mode.current())
+        x.vm.onConfirmRelease()
+        runCurrent()
+        assertNull(x.ui.quiet)
+        assertEquals(Activity.IDLE, x.ui.desk.activity)
+
+        x.vm.onStartQuiet(QuietLength.Forever)
         x.vm.onStartVoice()
         runCurrent()
-        assertFalse(checkNotNull(x.ui.quiet).releasable)
-        assertEquals(Notice.QUIET, x.ui.desk.notice)
+        assertEquals(QuietAsk.TALK, x.ui.quietAsk)
         assertEquals(Activity.IDLE, x.ui.desk.activity)
-        assertEquals(0, x.remotes.pressed("quiet.release"))
+        x.vm.onConfirmRelease()
+        runCurrent()
+        assertEquals(Activity.LISTENING, x.ui.desk.activity)
+        assertNull(x.ui.problem)
+    }
+
+    /**
+     * 番号：TEST-QUIET-14
+     * 確かめること：始めるのも解除するのも、失敗したらやり直しを頼むこと。
+     * 成功の条件：聞かないままで、「もう一回やって」と出る。解除できていなければ、話し始めない。
+     */
+    @Test
+    fun quietFailure_asksToTryAgain() = screenTest { x ->
+        x.f.saveKey()
+        x.events.syncQuietMode()
+        x.remotes.quietParts.saved.failWrites = true
+        x.vm.onStartQuiet(QuietLength.Forever)
+        advanceTimeBy(1.seconds)
+        assertEquals(TRY_AGAIN, x.ui.problem)
+        x.vm.onDismissProblem()
+        x.vm.onStartVoice()
+        runCurrent()
+        x.vm.onConfirmRelease()
+        advanceTimeBy(1.seconds)
+        assertEquals(TRY_AGAIN, x.ui.problem)
+        assertEquals(Activity.IDLE, x.ui.desk.activity)
+        assertNotNull(x.ui.quiet)
     }
 
     // endregion

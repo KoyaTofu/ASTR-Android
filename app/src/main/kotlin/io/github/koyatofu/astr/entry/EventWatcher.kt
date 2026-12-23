@@ -10,6 +10,7 @@ import io.github.koyatofu.astr.core.usage.MonthlyUsage
 import io.github.koyatofu.astr.core.usage.UsageMeter
 import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.data.timetable.TimetableRepository
+import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import io.github.koyatofu.astr.remote.EventRemote
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 
 /** 状態の変化を見て、機能を連動させる見張り。 */
@@ -38,6 +41,7 @@ class EventWatcher @Inject constructor(
     private val settings: SettingsRepository,
     private val timetables: TimetableRepository,
     private val quiet: QuietModeFeature,
+    private val alarms: AlarmFeature,
     private val mode: ModeController,
     private val ringer: AlarmRinger,
     private val clock: Clock
@@ -69,10 +73,20 @@ class EventWatcher @Inject constructor(
         watch(due) { if (it != null) syncQuietMode(timetableEdited = false) }
     }
 
-    // 動き出したとき、画面が前に出たとき、音が止まったときに合わせ直す。うまくいくまで 30 秒ごとに押し直す
+    // 動き出したとき、画面が前に出たとき、音が止まったとき、どれかが 5 分鳴り終えたときに合わせ直す。
+    // うまくいくまで 30 秒ごとに押し直す
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun watchTimers() {
         watch(screens) { syncTimers() }
         watch(ringer.state.drop(1)) { ringing -> if (!ringing) syncTimers() }
+        val ringEnd = alarms.changes.map { it.state.nextRingEnd }.distinctUntilChanged()
+            .transformLatest { end ->
+                if (end == null) return@transformLatest
+                // 少しでも早く起きると、まだ鳴り終えていないことになるので、1 秒過ぎてから見る
+                delay(end - clock.now() + RING_END_SLACK)
+                emit(end)
+            }
+        watch(ringEnd) { syncTimers() }
     }
 
     private suspend fun syncTimers() {
@@ -119,5 +133,6 @@ class EventWatcher @Inject constructor(
         const val PERCENT = 100
         val MONTH_CHECK = 10.minutes
         val CLOCK_CHECK = 30.seconds
+        val RING_END_SLACK = 1.seconds
     }
 }

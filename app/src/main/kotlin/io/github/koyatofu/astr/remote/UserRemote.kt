@@ -72,7 +72,9 @@ class UserRemote @Inject constructor(
     suspend fun startQuietMode(until: Instant?): Receipt<Unit> =
         press("quiet.start", until) { quiet.start(it, until) }
 
-    suspend fun releaseQuietMode(): Receipt<Unit> = press("quiet.release") { quiet.release(it) }
+    /** [confirmed] は、「今は聞かないモードですよ。解除する？」に OK をもらったとき。 */
+    suspend fun releaseQuietMode(confirmed: Boolean): Receipt<Unit> =
+        press("quiet.release", confirmed) { quiet.release(it, confirmed) }
 
     suspend fun saveTimetableEntry(entry: TimetableEntry): Receipt<Unit> =
         press("timetable.save_entry", entry) { alarms.saveEntry(it, entry) }
