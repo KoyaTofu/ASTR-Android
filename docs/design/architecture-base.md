@@ -406,6 +406,7 @@ flowchart TD
 | AlarmFeature | AlarmRinger（止める、状態を見る）、WakeScheduler、TimetableCalculator、AstrNotifier | TimetableRepository |
 | MemoryFeature | なし | MemoryRepository、ConversationRepository |
 | TwinProfileFeature | LlmClient（API キーの確認だけ） | SettingsRepository |
+| SavedKeyFeature | LlmClient（API キーの確認だけ） | SettingsRepository |
 
 ## 6. 例外と新しいライブラリ
 

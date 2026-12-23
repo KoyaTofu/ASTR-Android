@@ -44,6 +44,8 @@
 | F-028 | 記憶を消すのを決める | `MemoryFeature` | [記憶](../specs/memory.md) | 作成済み |
 | F-029 | 記憶を消すのをやめる | `MemoryFeature` | [記憶](../specs/memory.md) | 作成済み |
 | F-030 | 議事録を消す | `MemoryFeature` | [記憶](../specs/memory.md) | 作成済み |
+| F-031 | API キーが使えるか確かめる | `SavedKeyFeature` | [設定と API キー](../specs/profile-settings.md) | 未着手 |
+| F-032 | 声を端末の外に送ってよいかを決める | `TwinProfileFeature` | [設定と API キー](../specs/profile-settings.md) | 未着手 |
 
 ## 作る順番
 
@@ -53,5 +55,6 @@
 4. タイマー（F-022〜F-024）
 5. 記憶（F-025〜F-030）
 6. 双子のプロフィールと「はじめて使う日」（F-008〜F-014）
+7. 答え合わせで足したもの（F-031、F-032）
 
 会話を先に作るのは、ほかの機能の多くが、AI の道具として会話から呼ばれるためです。「はじめて使う日」を最後にするのは、ほかの画面を順に案内する場面だからです。
