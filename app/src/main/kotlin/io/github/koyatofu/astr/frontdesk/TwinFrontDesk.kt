@@ -262,9 +262,13 @@ class TwinFrontDesk @Inject constructor(
     suspend fun saveSummary(
         sessionId: Long,
         summary: String,
-        summarizedMessageId: Long
+        summarizedMessageId: Long,
+        sources: List<Long> = emptyList(),
+        basedOn: Long? = null
     ): Receipt<Unit> = act {
-        stored { conversations.saveSummary(sessionId, summary, summarizedMessageId) }
+        stored {
+            conversations.saveSummary(sessionId, summary, summarizedMessageId, sources, basedOn)
+        }
             .fold({ Receipt.Done(Unit) }, { Receipt.Failed(it) })
     }
 

@@ -27,15 +27,23 @@ class FakeMemoryRepository : MemoryRepository {
         return if (failReads) failure() else Result.success(saved.value)
     }
 
-    override suspend fun add(
-        category: MemoryCategory,
-        text: String,
-        learnedAt: Instant
-    ): Result<Long> {
+    suspend fun add(category: MemoryCategory, text: String, learnedAt: Instant): Result<Long> =
+        add(NewMemory(category, text), learnedAt)
+
+    override suspend fun add(memory: NewMemory, learnedAt: Instant): Result<Long> {
         delay(writeDelay)
         if (failWrites) return failure()
         val id = (saved.value.maxOfOrNull { it.id } ?: 0) + 1
-        saved.value += Memory(id, category, text, null, readable = true, learnedAt)
+        saved.value += Memory(
+            id,
+            memory.category,
+            memory.text,
+            null,
+            readable = true,
+            learnedAt,
+            memory.title,
+            memory.alwaysSent
+        )
         return Result.success(id)
     }
 

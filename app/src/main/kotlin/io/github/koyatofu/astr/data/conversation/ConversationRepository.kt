@@ -15,7 +15,7 @@ interface ConversationRepository : Repository {
 
     fun observeSession(id: Long): Flow<ChatSession?>
 
-    /** 会話セッションの議事録を、時刻の順に流す。 */
+    /** 会話セッションの議事録を、時刻の順に流す。忘れた行は入らない。 */
     fun observeMessages(sessionId: Long): Flow<List<Message>>
 
     /**
@@ -35,12 +35,41 @@ interface ConversationRepository : Repository {
      */
     suspend fun finishReply(messageId: Long, reply: FinishedReply): Result<Unit>
 
-    /** 要約と、要約に入れた最後の議事録の行を、一緒に保存する。 */
+    /**
+     * 要約と、要約に入れた最後の議事録の行を、一緒に保存する。
+     *
+     * [sources] は要約の元にした行、[basedOn] は元にした前の要約の、最後の行。
+     * まとめている間にどちらかが忘れられていたら、何も変えずに失敗する。
+     */
     suspend fun saveSummary(
         sessionId: Long,
         summary: String,
-        summarizedMessageId: Long
+        summarizedMessageId: Long,
+        sources: List<Long> = emptyList(),
+        basedOn: Long? = null
     ): Result<Unit>
+
+    /**
+     * [words] のどれかが入っている行を、全部の会話から、新しい順に [limit] 件まで探す。
+     *
+     * [before] があれば、その番号より前の行だけを見る。
+     */
+    suspend fun searchMessages(
+        words: List<String>,
+        limit: Int,
+        before: Long? = null
+    ): Result<List<Message>>
+
+    /** [ids] の行。もうない行と、忘れた行は入らない。 */
+    suspend fun findMessages(ids: List<Long>): Result<List<Message>>
+
+    /**
+     * [ids] の行に、忘れた印を付ける。付けた行は、この置き場から読めなくなる。端末のデータは残る。
+     *
+     * [askedIn] は「忘れて」と頼んだ発言で、その発言と返事にも付ける。
+     * 付けた行が入っている要約は捨てる。
+     */
+    suspend fun forgetMessages(ids: List<Long>, askedIn: Long?): Result<Unit>
 
     /** 残っている返事待ちの行を、予備の文 [text] と原因 [cause] を入れて、すべて失敗で閉じる。閉じた行の数を返す。 */
     suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int>

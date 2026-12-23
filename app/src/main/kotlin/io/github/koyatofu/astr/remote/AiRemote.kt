@@ -4,9 +4,11 @@ import io.github.koyatofu.astr.arch.remote.CallLog
 import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.arch.remote.Remote
-import io.github.koyatofu.astr.data.memory.MemoryCategory
+import io.github.koyatofu.astr.data.memory.NewMemory
 import io.github.koyatofu.astr.data.settings.PersonalityAnswers
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
+import io.github.koyatofu.astr.feature.memory.ForgetTargets
+import io.github.koyatofu.astr.feature.memory.MemoryChange
 import io.github.koyatofu.astr.feature.memory.MemoryFeature
 import io.github.koyatofu.astr.feature.profile.SpeechChange
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
@@ -51,22 +53,18 @@ class AiRemote @Inject constructor(
         press("timer.stop", id) { alarms.stopTimer(it, id) }
 
     /** 文は利用者のことなので、呼び出しの記録には残さない。 */
-    suspend fun addMemory(category: MemoryCategory, text: String): Receipt<Unit> =
-        press("memory.add", category) { memory.add(it, category, text) }
+    suspend fun addMemory(added: NewMemory): Receipt<Unit> =
+        press("memory.add", added.category) { memory.add(it, added) }
 
     /** [answeredAt] は、双子が今答えている利用者の発言の日時。進行役が付ける。 */
-    suspend fun reviseMemory(
-        id: Long,
-        category: MemoryCategory,
-        text: String,
-        answeredAt: Instant?
-    ): Receipt<Unit> = press("memory.revise", id to category) {
-        memory.revise(it, id, category, text, answeredAt)
-    }
+    suspend fun reviseMemory(id: Long, change: MemoryChange, answeredAt: Instant?): Receipt<Unit> =
+        press("memory.revise", id to change.category) {
+            memory.revise(it, id, change, answeredAt)
+        }
 
     /** 消さずに、確認待ちにする。 */
-    suspend fun deleteMemory(id: Long): Receipt<Unit> =
-        press("memory.delete", id) { memory.delete(it, id) }
+    suspend fun deleteMemory(targets: ForgetTargets): Receipt<Unit> =
+        press("memory.delete", targets) { memory.deleteByAi(it, targets) }
 
     /** [answeredAt] は、聞いた後の利用者の発言の日時。進行役が付ける。 */
     suspend fun confirmDeleteMemory(answeredAt: Instant?): Receipt<Unit> =

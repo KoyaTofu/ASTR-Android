@@ -40,7 +40,7 @@ class RemoteFixture(
         ai,
         quiet,
         alarms,
-        MemoryTools(ai, memories) { QuietFixture.ZONE },
+        MemoryTools(ai, memories, conversations) { QuietFixture.ZONE },
         SpeechTool(ai),
         clock
     ) { QuietFixture.ZONE }

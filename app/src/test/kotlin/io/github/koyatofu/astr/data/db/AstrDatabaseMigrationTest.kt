@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.koyatofu.astr.data.crypto.FakeTextCipher
 import io.github.koyatofu.astr.data.memory.MemoryCategory
+import io.github.koyatofu.astr.data.memory.NewMemory
 import io.github.koyatofu.astr.data.memory.RoomMemoryRepository
 import io.github.koyatofu.astr.data.timetable.RoomTimetableRepository
 import io.github.koyatofu.astr.data.timetable.Timetable
@@ -107,7 +108,8 @@ class AstrDatabaseMigrationTest {
         try {
             val memories = RoomMemoryRepository(database.memoryDao(), FakeTextCipher())
             assertTrue(memories.read().getOrThrow().isEmpty())
-            memories.add(MemoryCategory.BASIC, "猫", Instant.fromEpochSeconds(1)).getOrThrow()
+            val cat = NewMemory(MemoryCategory.BASIC, "猫")
+            memories.add(cat, Instant.fromEpochSeconds(1)).getOrThrow()
             assertEquals("猫", memories.read().getOrThrow().single().text)
             assertEquals("一", database.conversationDao().observeMessages(7).first().single().text)
         } finally {

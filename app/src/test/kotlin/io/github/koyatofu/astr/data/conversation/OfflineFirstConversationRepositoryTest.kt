@@ -6,8 +6,10 @@ import io.github.koyatofu.astr.data.db.AstrDatabase
 import io.github.koyatofu.astr.data.db.inMemoryDatabase
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -377,6 +379,95 @@ class OfflineFirstConversationRepositoryTest {
         val saved = repository.observeSession(session.id).first()!!
         assertNull(saved.summary)
         assertNull(saved.summarizedMessageId)
+    }
+
+    // endregion
+
+    // region 忘れる
+
+    private suspend fun reply(sessionId: Long, text: String): Long {
+        clock.advance(1.seconds)
+        return repository.addMessage(
+            NewMessage(
+                sessionId,
+                clock.now(),
+                Speaker.AI,
+                InputKind.TEXT,
+                text,
+                MessageStatus.OK
+            )
+        ).getOrThrow()
+    }
+
+    /**
+     * 番号：TEST-MEM-20
+     * 確かめること：忘れた行が、議事録にも探した結果にも出ず、データベースには残ること。
+     * 成功の条件：選んだ行、頼んだ発言とその返事が消えて見える。全部忘れた会話は、一覧に出ない。
+     */
+    @Test
+    fun forgetMessages_hidesRowsButKeepsData() = runTest {
+        val old = repository.currentSession(today.minusDays(1)).getOrThrow().id
+        val first = say(old, "猫の名前はタマ")
+        val id = repository.currentSession(today).getOrThrow().id
+        say(id, "おはよう")
+        val asked = say(id, "Tama のこと忘れて")
+        reply(id, "タマの話を忘れていい？")
+        say(id, "いいよ")
+        reply(id, "分かった")
+        suspend fun find() = repository.searchMessages(listOf("タマ", "tama"), 10).getOrThrow()
+        assertEquals(3, find().size)
+        assertEquals(
+            1,
+            repository.searchMessages(listOf("タマ"), 10, before = asked).getOrThrow().size
+        )
+        assertEquals(1, repository.searchMessages(listOf("タマ"), 1).getOrThrow().size)
+
+        repository.forgetMessages(listOf(first), asked).getOrThrow()
+        assertTrue(find().isEmpty())
+        assertTrue(repository.findMessages(listOf(first)).getOrThrow().isEmpty())
+        assertEquals(
+            listOf("おはよう", "いいよ", "分かった"),
+            repository.observeMessages(id).first().map { it.text }
+        )
+        assertTrue(repository.observeEarlierMessages(id, 5).first().isEmpty())
+        assertEquals(
+            listOf(id to 2),
+            repository.observeSessions().first().map {
+                it.id to
+                    it.utterances
+            }
+        )
+        val kept = withContext(Dispatchers.IO) {
+            database.query("SELECT COUNT(*) FROM messages", null).use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
+        }
+        assertEquals(6, kept)
+    }
+
+    /**
+     * 番号：TEST-MEM-21
+     * 確かめること：忘れた話が入った要約が捨てられ、まとめている途中のものも保存されないこと。
+     * 成功の条件：要約より後の行を忘れても、要約は残る。元の行か前の要約が消えていたら、保存は失敗する。
+     */
+    @Test
+    fun forgetMessages_dropsSummaryWithThem() = runTest {
+        val id = repository.currentSession(today).getOrThrow().id
+        val rows = listOf("一", "二", "三", "四").map { say(id, it) }
+        suspend fun summary() = repository.observeSession(id).first()?.summary
+        repository.saveSummary(id, "一と二", rows[1], rows.take(2)).getOrThrow()
+
+        repository.forgetMessages(listOf(rows[3]), null).getOrThrow()
+        assertEquals("一と二", summary())
+        repository.forgetMessages(listOf(rows[0]), null).getOrThrow()
+        assertNull(summary())
+        assertNull(repository.observeSession(id).first()?.summarizedMessageId)
+
+        assertTrue(repository.saveSummary(id, "古い", rows[1], rows.take(2)).isFailure)
+        val stale = repository.saveSummary(id, "古い", rows[2], listOf(rows[2]), basedOn = rows[1])
+        assertTrue(stale.isFailure)
+        assertNull(summary())
     }
 
     // endregion

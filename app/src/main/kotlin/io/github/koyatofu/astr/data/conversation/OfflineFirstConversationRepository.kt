@@ -62,10 +62,36 @@ internal class OfflineFirstConversationRepository @Inject constructor(
     override suspend fun saveSummary(
         sessionId: Long,
         summary: String,
-        summarizedMessageId: Long
+        summarizedMessageId: Long,
+        sources: List<Long>,
+        basedOn: Long?
     ): Result<Unit> = dataCatching {
-        dao.saveSummary(sessionId, summary.encrypted(), summarizedMessageId)
+        dao.saveSummary(sessionId, summary.encrypted(), summarizedMessageId, sources, basedOn)
     }
+
+    override suspend fun searchMessages(
+        words: List<String>,
+        limit: Int,
+        before: Long?
+    ): Result<List<Message>> = dataCatching {
+        val found = mutableListOf<Message>()
+        var from = before ?: Long.MAX_VALUE
+        // 本文は暗号なので、読みながら探す
+        while (found.size < limit) {
+            val page = dao.pageBefore(from, PAGE).ifEmpty { break }
+            page.map { it.toReadable() }
+                .filterTo(found) { row -> words.any { row.text.contains(it, ignoreCase = true) } }
+            from = page.last().id
+        }
+        found.take(limit)
+    }
+
+    override suspend fun findMessages(ids: List<Long>): Result<List<Message>> = dataCatching {
+        dao.findMessages(ids).map { it.toReadable() }
+    }
+
+    override suspend fun forgetMessages(ids: List<Long>, askedIn: Long?): Result<Unit> =
+        dataCatching { dao.forget(ids, askedIn, clock.now()) }
 
     override suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int> =
         dataCatching {
@@ -111,6 +137,7 @@ internal class OfflineFirstConversationRepository @Inject constructor(
         toModel().copy(text = cipher.decrypt(text) ?: LOST)
 
     private companion object {
+        const val PAGE = 200
         const val LOST = "（読めなくなった発言）"
     }
 }

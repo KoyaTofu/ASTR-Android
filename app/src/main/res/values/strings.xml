@@ -83,8 +83,11 @@
     <string name="timetable_exceptions_note">この日に始まる予定を、全部休みにするよ。</string>
     <string name="timetable_exception_add">休みの日を足す</string>
     <string name="timetable_exception_remove">戻す</string>
-    <string name="forget_ask">「%1$s」を忘れる？ 議事録には残るよ</string>
-    <string name="forget_confirm">消す</string>
+    <string name="forget_ask">これを忘れていい？ 元には戻せないよ</string>
+    <string name="forget_memory">覚えていること（%1$s）：%2$s</string>
+    <string name="forget_you">あなたの発言（%1$s）：%2$s</string>
+    <string name="forget_twin">双子の返事（%1$s）：%2$s</string>
+    <string name="forget_confirm">忘れる</string>
     <string name="forget_keep">やめる</string>
     <string name="memory_title">記憶</string>
     <string name="memory_shelf_about_you">ユーザー情報</string>

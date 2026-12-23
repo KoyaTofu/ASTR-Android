@@ -13,6 +13,12 @@ import kotlinx.coroutines.flow.map
 class FakeConversationRepository : ConversationRepository {
     val sessions = MutableStateFlow<List<ChatSession>>(emptyList())
     val messages = MutableStateFlow<List<Message>>(emptyList())
+
+    /** 忘れた印の付いた行。 */
+    val forgotten = MutableStateFlow<Set<Long>>(emptySet())
+    private val visible = combine(messages, forgotten) { rows, gone ->
+        rows.filter { it.id !in gone }
+    }
     var failWrites = false
 
     /** 書き込みにかかる時間。 */
@@ -39,10 +45,10 @@ class FakeConversationRepository : ConversationRepository {
         sessions.map { list -> list.find { it.id == id } }
 
     override fun observeMessages(sessionId: Long): Flow<List<Message>> =
-        messages.map { list -> list.filter { it.sessionId == sessionId } }
+        visible.map { list -> list.filter { it.sessionId == sessionId } }
 
     override fun observeEarlierMessages(sessionId: Long, turns: Int): Flow<List<EarlierMessage>> =
-        combine(sessions, messages) { sessions, messages ->
+        combine(sessions, visible) { sessions, messages ->
             val rows = messages.filter { it.sessionId != sessionId }
             val first = rows.filter { it.speaker == Speaker.USER }.takeLast(turns)
                 .takeIf { it.size == turns }?.first()?.id ?: 0
@@ -80,8 +86,11 @@ class FakeConversationRepository : ConversationRepository {
     override suspend fun saveSummary(
         sessionId: Long,
         summary: String,
-        summarizedMessageId: Long
+        summarizedMessageId: Long,
+        sources: List<Long>,
+        basedOn: Long?
     ): Result<Unit> = write {
+        check(sources.none { it in forgotten.value }) { "忘れた話が入っている" }
         sessions.value = sessions.value.map {
             if (it.id == sessionId) {
                 it.copy(summary = summary, summarizedMessageId = summarizedMessageId)
@@ -89,6 +98,28 @@ class FakeConversationRepository : ConversationRepository {
                 it
             }
         }
+    }
+
+    override suspend fun searchMessages(
+        words: List<String>,
+        limit: Int,
+        before: Long?
+    ): Result<List<Message>> = write {
+        messages.value.asReversed().filter { row ->
+            row.id !in forgotten.value && row.id < (before ?: Long.MAX_VALUE) &&
+                words.any { it in row.text }
+        }.take(limit)
+    }
+
+    override suspend fun findMessages(ids: List<Long>): Result<List<Message>> = write {
+        messages.value.filter { it.id in ids && it.id !in forgotten.value }
+    }
+
+    override suspend fun forgetMessages(ids: List<Long>, askedIn: Long?): Result<Unit> = write {
+        val turn = messages.value.dropWhile { it.id != askedIn }.let { rows ->
+            rows.take(1) + rows.drop(1).takeWhile { it.speaker == Speaker.AI }
+        }
+        forgotten.value += ids + turn.map { it.id }
     }
 
     override suspend fun failPendingReplies(cause: FailureCause, text: String): Result<Int> =
@@ -105,7 +136,7 @@ class FakeConversationRepository : ConversationRepository {
         }
 
     override fun observeSessions(): Flow<List<SessionSummary>> =
-        combine(sessions, messages) { sessions, messages ->
+        combine(sessions, visible) { sessions, messages ->
             sessions.reversed().mapNotNull { session ->
                 val rows = messages.filter { it.sessionId == session.id }
                 if (rows.isEmpty()) return@mapNotNull null
@@ -141,7 +172,7 @@ class FakeConversationRepository : ConversationRepository {
         return if (failWrites) {
             Result.failure(IllegalStateException("書き込みに失敗した（テスト）"))
         } else {
-            Result.success(block())
+            runCatching(block)
         }
     }
 

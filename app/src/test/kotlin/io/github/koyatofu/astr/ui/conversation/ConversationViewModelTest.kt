@@ -32,8 +32,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,30 +87,38 @@ class ConversationViewModelTest {
 
     /**
      * 番号：TEST-MEM-13
-     * 確かめること：確認待ちの記憶が案内に出て、「消す」「やめる」が効くこと。
-     * 成功の条件：押すと案内が消える。2 分を過ぎても消える。置き換わった記憶は、前の番号では消えない。
+     * 確かめること：確認待ちの記憶が窓に出て、「忘れる」「やめる」が効くこと。
+     * 成功の条件：押すと窓が消える。2 分を過ぎても消える。置き換わった記憶は、前の番号では消えない。
      */
     @Test
     fun pendingForget_isShownAndSettled() = screenTest { x ->
         val ai = x.remotes.toolbox
         val memories = x.remotes.memories
         listOf("一", "二").forEach { memories.add(MemoryCategory.BASIC, it, x.f.clock.now()) }
-        suspend fun forget(id: Long) =
-            ai.run(LlmEvent.ToolCall("1", "forget", buildJsonObject { put("id", id) }))
+        suspend fun forget(id: Long) = ai.run(
+            LlmEvent.ToolCall(
+                "1",
+                "forget",
+                buildJsonObject {
+                    putJsonArray("memory_ids") { add(id) }
+                }
+            )
+        )
         forget(1)
         runCurrent()
-        assertEquals("一", x.ui.pendingForget?.text)
+        assertEquals("一", x.ui.pendingForget?.items?.single()?.text)
         x.vm.onKeepMemory()
         runCurrent()
         assertNull(x.ui.pendingForget)
 
         forget(1)
+        val shown = checkNotNull(x.remotes.memory.state.pending).id
         forget(2)
-        x.vm.onForget(1)
+        x.vm.onForget(shown)
         runCurrent()
-        assertEquals("できなかったよ（確認している記憶が変わった）", x.ui.problem)
-        assertEquals("二", x.ui.pendingForget?.text)
-        x.vm.onForget(2)
+        assertEquals("できなかったよ（確認しているものが変わった）", x.ui.problem)
+        assertEquals("二", x.ui.pendingForget?.items?.single()?.text)
+        x.vm.onForget(checkNotNull(x.ui.pendingForget).id)
         runCurrent()
         assertNull(x.ui.problem)
         assertNull(x.ui.pendingForget)

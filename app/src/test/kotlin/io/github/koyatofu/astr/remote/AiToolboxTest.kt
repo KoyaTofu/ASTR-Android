@@ -2,6 +2,10 @@ package io.github.koyatofu.astr.remote
 
 import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.mode.AstrMode
+import io.github.koyatofu.astr.data.conversation.InputKind
+import io.github.koyatofu.astr.data.conversation.MessageStatus
+import io.github.koyatofu.astr.data.conversation.NewMessage
+import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.settings.Politeness
 import io.github.koyatofu.astr.data.settings.TwinProfile
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.DAY
@@ -103,35 +107,113 @@ class AiToolboxTest {
             """{"id": 1, "category": "RELATION", "text": "犬を飼っている"}"""
         )
         assertTrue(revised, "前の文は「猫を飼っている」" in revised)
-        val known = checkNotNull(x.toolbox.knowledge())
-        val line = "番号 1、RELATION、2026-12-23：犬を飼っている（前の文：猫を飼っている）"
-        assertTrue(known, known.endsWith(line))
 
-        val asked = x.use("forget", """{"id": 1}""")
-        assertTrue(asked, "「犬を飼っている」を忘れていいか" in asked)
+        val asked = x.use("forget", """{"memory_ids": [1]}""")
+        assertTrue(asked, "まだ忘れていない" in asked && "1 件" in asked)
         val early = x.use("confirm_forget", "{}")
         assertTrue(early, "まだ利用者の返事がない" in early)
         assertEquals("忘れるのをやめた", x.use("cancel_forget", "{}"))
-        x.use("forget", """{"id": 1}""")
+        x.use("forget", """{"memory_ids": [1]}""")
         x.clock.advance(3.seconds)
         val confirm = LlmEvent.ToolCall("1", "confirm_forget", JsonObject(emptyMap()))
         val cut = x.toolbox.run(confirm, Answered(x.clock.now(), heardBefore = false))
         assertTrue(cut, "まだ利用者の返事がない" in cut)
         val gone = x.toolbox.run(confirm, Answered(x.clock.now(), heardBefore = true))
-        assertTrue(gone, "議事録には" in gone)
+        assertTrue(gone, gone.startsWith("忘れた"))
         assertTrue(x.memories.texts.isEmpty())
 
         val bad = listOf(
             "remember" to """{"text": "猫"}""",
             "remember" to """{"category": "CAT", "text": "猫"}""",
             "remember" to """{"category": "BASIC"}""",
-            "forget" to """{"id": "猫"}"""
+            "forget" to """{"memory_ids": ["猫"]}""",
+            "forget" to """{"message_ids": 1}""",
+            "read_memories" to "{}",
+            "find_messages" to """{"words": [" "]}""",
+            "find_messages" to """{"words": ["猫"], "before": "昨日"}"""
         )
         bad.forEach { (name, input) ->
             assertTrue(x.use(name, input).startsWith("値がおかしい"))
         }
         x.memories.failReads = true
         assertTrue("読めない" in checkNotNull(x.toolbox.knowledge()))
+    }
+
+    /**
+     * 番号：TEST-MEM-18
+     * 確かめること：毎回送るのは種類と件数、いつも要るものだけで、ほかは AI が選んで読めること。
+     * 成功の条件：いつも要るものは新しい 20 件まで中身が入る。ほかの中身は、見出しを見て番号で読むまで渡らない。
+     * 読むだけの道具は、済ませた操作に数えない。
+     */
+    @Test
+    fun memories_areReadOnDemand() = runTest {
+        val x = RemoteFixture()
+        x.use("remember", """{"category": "BASIC", "text": "名前は太郎", "always": true}""")
+        x.use("remember", """{"category": "PREFERENCE", "title": "食べ物", "text": "辛い物が苦手"}""")
+        val known = checkNotNull(x.toolbox.knowledge())
+        assertTrue(known, "BASIC 1 件、PREFERENCE 1 件" in known)
+        assertTrue(known, known.endsWith("番号 1、BASIC、2026-12-23：名前は太郎"))
+        assertFalse(known, "辛い物" in known || "食べ物" in known)
+        assertEquals(
+            "番号 2、2026-12-23：食べ物",
+            x.use("list_memories", """{"category": "PREFERENCE"}""")
+        )
+        assertTrue("ない" in x.use("list_memories", """{"category": "STYLE"}"""))
+        assertEquals(
+            "番号 2、PREFERENCE、2026-12-23：辛い物が苦手\n番号 9：見つからない",
+            x.use("read_memories", """{"ids": [2, 9]}""")
+        )
+        repeat(20) {
+            x.use("remember", """{"category": "BASIC", "text": "大事 $it", "always": true}""")
+        }
+        val many = checkNotNull(x.toolbox.knowledge())
+        assertEquals(20, many.lines().count { it.startsWith("番号") })
+        assertFalse(many, "名前は太郎" in many)
+
+        val changing = x.toolbox.tools
+            .filter { x.toolbox.changes(LlmEvent.ToolCall("1", it.name, JsonObject(emptyMap()))) }
+            .map { it.name }
+        assertFalse(
+            changing.any {
+                it in listOf("list_memories", "read_memories", "find_messages")
+            }
+        )
+        assertTrue("remember" in changing && "forget" in changing)
+    }
+
+    /**
+     * 番号：TEST-MEM-19
+     * 確かめること：双子が議事録を言葉で探し、忘れる行を番号で選べること。
+     * 成功の条件：新しい順に出て、今答えている発言は入らない。20 行を超えたら、続きの探し方が返る。
+     */
+    @Test
+    fun messages_areFoundByWords() = runTest {
+        val x = RemoteFixture()
+        val session = x.conversations.currentSession(DAY).getOrThrow().id
+        suspend fun say(text: String) = x.conversations.addMessage(
+            NewMessage(
+                session,
+                x.clock.now(),
+                Speaker.USER,
+                InputKind.TEXT,
+                text,
+                MessageStatus.OK
+            )
+        ).getOrThrow()
+        repeat(21) { say("猫 $it") }
+        val asking = Answered(x.clock.now(), heardBefore = true, messageId = say("猫のこと忘れて"))
+        suspend fun find(input: String) = x.toolbox.run(
+            LlmEvent.ToolCall("1", "find_messages", Json.parseToJsonElement(input).jsonObject),
+            asking
+        )
+        val found = find("""{"words": ["猫", "ねこ"]}""")
+        assertTrue(found, found.startsWith("番号 21、2026-12-23、ユーザー：猫 20\n番号 20"))
+        assertTrue(found, "before に 2 " in found)
+        val rest = find("""{"words": ["猫"], "before": 2}""")
+        assertEquals("番号 1、2026-12-23、ユーザー：猫 0", rest)
+        assertTrue("ない" in find("""{"words": ["犬"]}"""))
+        x.conversations.failWrites = true
+        assertTrue("読めない" in find("""{"words": ["猫"]}"""))
     }
 
     // endregion
@@ -141,7 +223,7 @@ class AiToolboxTest {
     /**
      * 番号：TEST-TWIN-07
      * 確かめること：話し方の道具の値がボタンに渡り、名前と性格を変える道具がないこと。
-     * 成功の条件：渡した項目だけが変わる。決まった値でない口調は通らない。記憶の分類に STYLE を選べない。
+     * 成功の条件：渡した項目だけが変わる。決まった値でない口調は通らない。STYLE の記憶は見られるが、足せない。
      */
     @Test
     fun changeSpeech_changesOnlySpeech() = runTest {
@@ -168,7 +250,8 @@ class AiToolboxTest {
         assertTrue(x.memories.texts.isEmpty())
         val names = x.toolbox.tools.map { it.name }
         assertFalse(names.toString(), names.any { "personality" in it || "twin" in it })
-        assertFalse(x.toolbox.tools.any { "\"STYLE\"" in it.inputSchema.toString() })
+        val withStyle = x.toolbox.tools.filter { "\"STYLE\"" in it.inputSchema.toString() }
+        assertEquals(listOf("list_memories"), withStyle.map { it.name })
         val speech = x.toolbox.tools.single { it.name == "change_speech" }
         assertEquals(
             setOf("politeness", "dialect", "call_me", "reply_note"),
