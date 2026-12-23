@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,19 +72,17 @@ class TimerTest {
 
     /**
      * 番号：TEST-TIMER-01
-     * 確かめること：長さと数の上限の外は断ること。
-     * 成功の条件：1 秒と 24 時間は受け、その外と 6 つ目は断って、何も増えない。
+     * 確かめること：1 秒より短い長さだけを断り、数と長さに上限がないこと。
+     * 成功の条件：1 秒も 100 時間も受け、20 個でも全部動く。
      */
     @Test
-    fun start_outOfLimits_isRejected() = runTest {
-        val bad = Receipt.Rejected("長さがおかしい")
-        assertEquals(bad, start(999.milliseconds))
-        assertEquals(bad, start(24.hours + 1.seconds))
+    fun start_hasNoUpperLimit() = runTest {
+        assertEquals(Receipt.Rejected("長さがおかしい"), start(999.milliseconds))
         assertDone(start(1.seconds))
-        assertDone(start(24.hours))
-        repeat(3) { assertDone(start(1.minutes)) }
-        assertEquals(Receipt.Rejected("タイマーは 5 つまで"), start(1.minutes))
-        assertEquals(5, f.saved.rows.size)
+        assertDone(start(100.hours))
+        repeat(18) { assertDone(start(1.minutes)) }
+        assertEquals(20, state.timers.size)
+        assertEquals(20, f.waker.timers.size)
     }
 
     /**
@@ -331,6 +330,37 @@ class TimerTest {
         assertDone(stop())
         assertTrue(state.timers.isEmpty())
         assertFalse(f.ringer.state.value)
+    }
+
+    /**
+     * 番号：TEST-TIMER-15
+     * 確かめること：重なって鳴ったとき、それぞれが鳴り始めてから 5 分で止まること。
+     * 成功の条件：3 分ずらした 2 件で、先の 1 件だけが先に片付いて通知になり、音は後の 1 件が終わるまで続く。
+     */
+    @Test
+    fun overlapping_eachRingsFiveMinutes() = runTest {
+        start(1.minutes)
+        start(4.minutes)
+        due("09:01")
+        sync()
+        assertEquals(at("09:06"), state.nextRingEnd)
+        due("09:04")
+        sync()
+        assertEquals(listOf(1L, 2L), ringingIds)
+
+        f.clock.now = at("09:06")
+        assertDone(sync())
+        assertEquals(listOf(2L), ringingIds)
+        assertEquals(listOf(1L), f.notifier.missed)
+        assertTrue(f.ringer.state.value)
+        assertEquals(at("09:09"), state.nextRingEnd)
+
+        f.clock.now = at("09:09")
+        assertDone(sync())
+        assertTrue(state.timers.isEmpty())
+        assertEquals(listOf(1L, 2L), f.notifier.missed)
+        assertFalse(f.ringer.state.value)
+        assertNull(state.nextRingEnd)
     }
 
     // endregion

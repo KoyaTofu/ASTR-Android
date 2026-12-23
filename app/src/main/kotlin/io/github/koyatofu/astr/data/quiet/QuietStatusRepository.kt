@@ -16,8 +16,14 @@ import kotlin.time.Instant
  *
  * [until] が null なら、解除するまで。[syncedAt] は最後に合わせた時刻で、
  * アプリが止まっていた間に始まった聞かない時間を見つけるのに使う。
+ * [releasedUntil] は、時間割の聞かない時間の途中で解除したときの、その聞かない時間の終わり。
  */
-data class QuietStatus(val on: Boolean, val until: Instant?, val syncedAt: Instant)
+data class QuietStatus(
+    val on: Boolean,
+    val until: Instant?,
+    val syncedAt: Instant,
+    val releasedUntil: Instant? = null
+)
 
 /** 聞かないモードの今の状態。 */
 interface QuietStatusRepository : Repository {
@@ -31,7 +37,7 @@ interface QuietStatusRepository : Repository {
 internal class RoomQuietStatusRepository @Inject constructor(private val dao: QuietStatusDao) :
     QuietStatusRepository {
     override suspend fun read(): Result<QuietStatus?> = dataCatching {
-        dao.find()?.let { QuietStatus(it.isOn, it.untilAt, it.syncedAt) }
+        dao.find()?.let { QuietStatus(it.isOn, it.untilAt, it.syncedAt, it.releasedUntilAt) }
     }
 
     override suspend fun save(status: QuietStatus): Result<Unit> = dataCatching {
@@ -39,7 +45,8 @@ internal class RoomQuietStatusRepository @Inject constructor(private val dao: Qu
             QuietStatusEntity(
                 isOn = status.on,
                 untilAt = status.until,
-                syncedAt = status.syncedAt
+                syncedAt = status.syncedAt,
+                releasedUntilAt = status.releasedUntil
             )
         )
     }
@@ -51,7 +58,8 @@ internal data class QuietStatusEntity(
     @PrimaryKey val id: Long = 1,
     @ColumnInfo(name = "is_on") val isOn: Boolean,
     @ColumnInfo(name = "until_at") val untilAt: Instant?,
-    @ColumnInfo(name = "synced_at") val syncedAt: Instant
+    @ColumnInfo(name = "synced_at") val syncedAt: Instant,
+    @ColumnInfo(name = "released_until_at") val releasedUntilAt: Instant?
 )
 
 @Dao

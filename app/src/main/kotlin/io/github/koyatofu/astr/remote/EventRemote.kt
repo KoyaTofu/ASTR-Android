@@ -35,6 +35,7 @@ class EventRemote @Inject constructor(
     /** 通知の「止める」が押されたとき。鳴っているものだけを止める。 */
     suspend fun stopTimer(): Receipt<Unit> = press("timer.stop") { alarms.stopTimer(it, id = null) }
 
-    /** 通知の「解除」が押されたとき。 */
-    suspend fun releaseQuietMode(): Receipt<Unit> = press("quiet.release") { quiet.release(it) }
+    /** 通知の「解除」が押されたとき。確認を出せないので、時間割の聞かない時間の中では解除しない。 */
+    suspend fun releaseQuietMode(): Receipt<Unit> =
+        press("quiet.release") { quiet.release(it, confirmed = false) }
 }

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,10 +93,12 @@ fun ConversationRoute(
             onOpenTimetable = onOpenTimetable,
             onStartQuiet = viewModel::onStartQuiet,
             onReleaseQuiet = viewModel::onReleaseQuiet,
+            onConfirmRelease = viewModel::onConfirmRelease,
+            onKeepQuiet = viewModel::onKeepQuiet,
             onStopTimer = viewModel::onStopTimer,
             onForget = viewModel::onForget,
             onKeepMemory = viewModel::onKeepMemory,
-            onDismissForgetProblem = viewModel::onDismissForgetProblem,
+            onDismissProblem = viewModel::onDismissProblem,
             onStartVoice = { startVoice(false) },
             onAllowMicrophone = { startVoice(true) },
             onStopSpeaking = viewModel::onStopSpeaking,
@@ -155,10 +158,12 @@ data class ConversationActions(
     val onOpenTimetable: () -> Unit = {},
     val onStartQuiet: (QuietLength) -> Unit = {},
     val onReleaseQuiet: () -> Unit = {},
+    val onConfirmRelease: () -> Unit = {},
+    val onKeepQuiet: () -> Unit = {},
     val onStopTimer: (Long) -> Unit = {},
     val onForget: (Long) -> Unit = {},
     val onKeepMemory: () -> Unit = {},
-    val onDismissForgetProblem: () -> Unit = {},
+    val onDismissProblem: () -> Unit = {},
     val onStartVoice: () -> Unit = {},
     val onAllowMicrophone: () -> Unit = {},
     val onStopSpeaking: () -> Unit = {},
@@ -187,6 +192,7 @@ fun ConversationScreen(
             InputRow(uiState.sentText, uiState.sending, actions)
             VoiceButtons(uiState.desk, actions)
         }
+        uiState.quietAsk?.let { ReleaseDialog(it, actions) }
     }
 }
 
@@ -244,8 +250,8 @@ private fun Banners(uiState: ConversationUiState, actions: ConversationActions) 
             }
         }
     }
-    uiState.forgetProblem?.let {
-        Banner(stringResource(R.string.problem, it), close, actions.onDismissForgetProblem)
+    uiState.problem?.let {
+        Banner(it, close, actions.onDismissProblem)
     }
     uiState.desk.notice?.let { notice ->
         Banner(stringResource(notice.text()), close, actions.onDismissNotice) {
@@ -308,18 +314,50 @@ private fun TimerItem(timer: TimerRow, onStop: (Long) -> Unit) {
 
 @Composable
 private fun QuietBannerRow(quiet: QuietBanner, actions: ConversationActions) {
-    if (quiet.releasable) {
-        val text = quiet.until?.let { stringResource(R.string.quiet_until, it) }
-            ?: stringResource(R.string.quiet_until_released)
-        Banner(text, stringResource(R.string.quiet_release), actions.onReleaseQuiet)
-    } else {
-        Banner(
-            stringResource(R.string.quiet_by_timetable, quiet.until.orEmpty()),
-            stringResource(R.string.quiet_open_timetable),
-            actions.onOpenTimetable
-        )
+    val text = when {
+        quiet.byTimetable -> stringResource(R.string.quiet_by_timetable, quiet.until.orEmpty())
+        quiet.until != null -> stringResource(R.string.quiet_until, quiet.until)
+        else -> stringResource(R.string.quiet_until_released)
+    }
+    Banner(text, stringResource(R.string.quiet_release), actions.onReleaseQuiet) {
+        if (quiet.byTimetable) {
+            TextButton(onClick = actions.onOpenTimetable) {
+                Text(stringResource(R.string.quiet_open_timetable))
+            }
+        }
     }
 }
+
+/** うっかり解除しないように確かめる。 */
+@Composable
+private fun ReleaseDialog(ask: QuietAsk, actions: ConversationActions) = AlertDialog(
+    onDismissRequest = actions.onKeepQuiet,
+    text = {
+        Text(
+            stringResource(
+                when (ask) {
+                    QuietAsk.RELEASE -> R.string.quiet_ask_release
+                    QuietAsk.TALK -> R.string.quiet_ask_talk
+                }
+            )
+        )
+    },
+    confirmButton = {
+        TextButton(onClick = actions.onConfirmRelease) {
+            Text(
+                stringResource(
+                    when (ask) {
+                        QuietAsk.RELEASE -> R.string.quiet_release
+                        QuietAsk.TALK -> R.string.quiet_release_and_talk
+                    }
+                )
+            )
+        }
+    },
+    dismissButton = {
+        TextButton(onClick = actions.onKeepQuiet) { Text(stringResource(R.string.quiet_cancel)) }
+    }
+)
 
 @Composable
 private fun Banner(

@@ -18,7 +18,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -48,6 +47,9 @@ class AlarmFeature @Inject constructor(
 
     @Volatile
     private var silencedUntil = Instant.DISTANT_PAST
+
+    // 鳴り始めた時刻。タイマーごとに 5 分を数える。アプリが動き直すと、音も止まっているので空でよい
+    private val rangAt = mutableMapOf<Long, Instant>()
 
     // region 時間割
 
@@ -102,11 +104,8 @@ class AlarmFeature @Inject constructor(
     /** タイマーをかける（F-022）。[label] は、なければ null。 */
     suspend fun startTimer(call: Call, length: Duration, label: String?): Receipt<Unit> =
         handle(call) {
-            if (length !in MIN_LENGTH..MAX_LENGTH) return@handle Receipt.Rejected("長さがおかしい")
+            if (length < MIN_LENGTH) return@handle Receipt.Rejected("長さがおかしい")
             val before = readTimers().also(::settleSilence).filterNot { it.isSilenced() }
-            if (before.size >= MAX_TIMERS) {
-                return@handle Receipt.Rejected("タイマーは $MAX_TIMERS つまで")
-            }
             if (!waker.canWakeExactly()) {
                 state = state.copy(needsExactAlarm = true)
                 publish()
@@ -126,7 +125,10 @@ class AlarmFeature @Inject constructor(
                 withContext(NonCancellable) { discard(id, dueAt) }
                 throw e
             }
-            state = AlarmState(before.toTimers() + Timer(id, name, dueAt, ringing = false))
+            state = state.copy(
+                timers = before.toTimers() + Timer(id, name, dueAt, ringing = false),
+                needsExactAlarm = false
+            )
             Receipt.Done(Unit)
         }
 
@@ -206,11 +208,15 @@ class AlarmFeature @Inject constructor(
         val ringing = ringer.state.value
         val now = clock.now()
         val (due, ahead) = live.partition { it.dueAt <= now }
-        // 鳴っている間は、何分過ぎていても続ける。鳴らし終えたか、鳴らせなかったものだけを片付ける
-        val (expired, ring) = due.partition { !ringing && now - it.dueAt >= RING_LENGTH }
+        rangAt.keys.retainAll(live.map { it.id }.toSet())
+        val (expired, ring) = due.partition { it.isOver(ringing, now) }
+        val fresh = ring.filter { it.id !in rangAt }
+        fresh.forEach { rangAt[it.id] = now }
         when {
-            ringing && due.isEmpty() -> ringer.stop()
-            !ringing && ring.any { !it.isSilenced() } -> ringer.ring()
+            ringing && ring.isEmpty() -> ringer.stop()
+
+            // もう鳴っていても、鳴らし直すと、音が自分で止まるまでの 5 分が延びる
+            fresh.any { !it.isSilenced() } -> ringer.ring()
         }
         val exact = waker.canWakeExactly()
         val wakes = ahead.map { waker.wakeTimerAt(it.id, it.dueAt) }
@@ -220,6 +226,7 @@ class AlarmFeature @Inject constructor(
         }
         state = AlarmState(
             timers = (ring + ahead).toTimers(now),
+            nextRingEnd = ring.mapNotNull { rangAt[it.id] }.minOrNull()?.plus(RING_LENGTH),
             needsExactAlarm = !exact && (ahead.isNotEmpty() || state.needsExactAlarm)
         )
         publish()
@@ -227,6 +234,12 @@ class AlarmFeature @Inject constructor(
         if (finished.isNotEmpty()) stored { timers.remove(finished) }.getOrThrow()
         wakes.forEach { it.getOrThrow() }
         Receipt.Done(Unit)
+    }
+
+    // 鳴り始めてから 5 分たったか。鳴らせないまま 5 分過ぎたものも、もう鳴らさない
+    private fun SavedTimer.isOver(ringing: Boolean, now: Instant): Boolean {
+        val start = rangAt[id] ?: return !ringing && now - dueAt >= RING_LENGTH
+        return !ringing || now - start >= RING_LENGTH
     }
 
     private fun SavedTimer.isSilenced() =
@@ -250,10 +263,8 @@ class AlarmFeature @Inject constructor(
 
     private companion object {
         const val NOT_FOUND = "予定が見つからない"
-        const val MAX_TIMERS = 5
         const val LABEL_LENGTH = 20
         val MIN_LENGTH = 1.seconds
-        val MAX_LENGTH = 24.hours
 
         /** 鳴らす長さ。[AlarmRinger] が自分で止まるまでと同じにする。 */
         val RING_LENGTH = 5.minutes
@@ -272,7 +283,9 @@ data class AlarmState(
     /** 動いているタイマー。鳴る時刻の早い順とは限らない。 */
     val timers: List<Timer> = emptyList(),
     /** 「アラームとリマインダー」の権限を付けてもらう案内が要る。 */
-    val needsExactAlarm: Boolean = false
+    val needsExactAlarm: Boolean = false,
+    /** 鳴っているもののうち、いちばん早く鳴り終える時刻。この時刻に F-024 を押す。 */
+    val nextRingEnd: Instant? = null
 )
 
 /** 動いているタイマー。[label] は、付けていなければ null。 */

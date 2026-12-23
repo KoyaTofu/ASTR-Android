@@ -19,6 +19,7 @@ import io.github.koyatofu.astr.feature.memory.MemoryFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietState
+import io.github.koyatofu.astr.frontdesk.Notice
 import io.github.koyatofu.astr.frontdesk.TwinFrontDesk
 import io.github.koyatofu.astr.remote.UserRemote
 import io.github.koyatofu.astr.ui.problem
@@ -150,25 +151,26 @@ class ConversationViewModel @Inject constructor(
 
     fun onKeepMemory() = settleForget { cancelDeleteMemory() }
 
-    fun onDismissForgetProblem() = _uiState.update { it.copy(forgetProblem = null) }
+    fun onDismissProblem() = _uiState.update { it.copy(problem = null) }
 
     private fun settleForget(button: suspend UserRemote.() -> Receipt<Unit>) {
         viewModelScope.launch {
-            val problem = remote.button().problem()
-            _uiState.update { it.copy(forgetProblem = problem) }
+            showProblem(remote.button())
         }
     }
 
     /** 画面が見えるようになるたびに呼ぶ。日が変わっていたら、今日の会話に切り替わる。 */
     fun onStart() = call { open() }
 
-    /** 聞かないモード中なら、解除してから話し始める。時間割の聞かない時間の中では、解除しない。 */
-    fun onStartVoice() = call {
-        val now = quiet.state
-        // 終わったばかりで、見張りがまだ合わせ直していないこともある
-        val inQuietTime = now.quietEnd?.let { it > clock.now() } == true
-        if (now.mode != AstrMode.NORMAL && !inQuietTime) remote.releaseQuietMode()
-        startVoice()
+    /** 聞かないモード中なら、解除していいかを聞く。自分で始めたときも、時間割のときも同じ。 */
+    fun onStartVoice() = call { startVoiceOrAsk() }
+
+    private suspend fun startVoiceOrAsk() {
+        desk.startVoice()
+        // モードは窓口係が見る。見張りの切り替えが遅れていても、聞かない時間なら断られる
+        if (desk.state.value.notice != Notice.QUIET) return
+        desk.dismissNotice()
+        _uiState.update { it.copy(quietAsk = QuietAsk.TALK) }
     }
 
     fun onStartQuiet(length: QuietLength) {
@@ -178,12 +180,38 @@ class ConversationViewModel @Inject constructor(
             is QuietLength.For -> now + length.length
             is QuietLength.Until -> length.time.nextAfter(now, zone.get())
         }
-        press({ startQuietMode(until) })
+        press({ startQuietMode(until) }, ::showProblem)
     }
 
     fun onStopTimer(id: Long) = press({ stopTimer(id) })
 
-    fun onReleaseQuiet() = press({ releaseQuietMode() })
+    fun onReleaseQuiet() = press({ releaseQuietMode(confirmed = false) }) { receipt ->
+        if (receipt is Receipt.NeedsConfirmation) {
+            _uiState.update { it.copy(quietAsk = QuietAsk.RELEASE) }
+        } else {
+            showProblem(receipt)
+        }
+    }
+
+    /** 解除していいかの確認で、OK が押された。 */
+    fun onConfirmRelease() {
+        val ask = _uiState.value.quietAsk ?: return
+        _uiState.update { it.copy(quietAsk = null) }
+        viewModelScope.launch {
+            val receipt = remote.releaseQuietMode(confirmed = true)
+            // 聞いている間に終わっていて断られたときも、話し始めてよい
+            if (ask == QuietAsk.TALK && receipt !is Receipt.Failed) {
+                startVoiceOrAsk()
+            } else {
+                showProblem(receipt)
+            }
+        }
+    }
+
+    fun onKeepQuiet() = _uiState.update { it.copy(quietAsk = null) }
+
+    private fun showProblem(receipt: Receipt<Unit>) =
+        _uiState.update { it.copy(problem = receipt.problem()) }
 
     fun onStopSpeaking() = call { stopSpeaking() }
 
@@ -226,7 +254,10 @@ class ConversationViewModel @Inject constructor(
     private fun QuietState.toBanner(): QuietBanner? {
         if (mode != AstrMode.QUIET) return null
         val end = quietEnd ?: until
-        return QuietBanner(end?.toClockText(clock.now(), zone.get()), releasable = quietEnd == null)
+        return QuietBanner(
+            end?.toClockText(clock.now(), zone.get()),
+            byTimetable = quietEnd != null
+        )
     }
 
     private fun call(button: suspend TwinFrontDesk.() -> Unit) {

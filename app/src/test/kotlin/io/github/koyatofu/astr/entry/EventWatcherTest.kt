@@ -215,5 +215,29 @@ class EventWatcherTest {
         assertEquals(listOf(1L), timers.notifier.missed)
     }
 
+    /**
+     * 番号：TEST-TIMER-15
+     * 確かめること：重なって鳴っている間でも、先の 1 件が鳴り終える時刻に合わせ直すこと。
+     * 成功の条件：音が続いたまま、5 分たった 1 件だけが片付く。
+     */
+    @Test
+    fun timers_areSyncedWhenOneRingEnds() = runTest {
+        val timers = x.timerParts
+        timers.saved.add("パスタ", at("09:01")).getOrThrow()
+        timers.saved.add("お茶", at("09:04")).getOrThrow()
+        x.watcher(backgroundScope).start()
+        runCurrent()
+        listOf("09:01", "09:04").forEach {
+            clock.now = at(it)
+            timers.ringer.ring()
+            x.events.syncTimers()
+            runCurrent()
+        }
+        clock.now = at("09:06")
+        advanceTimeBy(5.minutes + 2.seconds)
+        assertEquals(listOf("お茶"), x.alarms.state.timers.map { it.label })
+        assertTrue(timers.ringer.state.value)
+    }
+
     // endregion
 }

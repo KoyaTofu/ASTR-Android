@@ -54,6 +54,7 @@ class RemoteFixture(
         settings,
         timetables,
         quiet,
+        alarms,
         quietParts.mode,
         timerParts.ringer,
         clock

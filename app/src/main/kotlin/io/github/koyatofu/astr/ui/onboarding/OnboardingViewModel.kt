@@ -121,5 +121,5 @@ class OnboardingViewModel @Inject constructor(
 
     // もう済んでいるという断りは、望みどおりなので、理由を出さない
     private fun Receipt<Unit>.problemUnless(reason: String): String? =
-        problem().takeIf { it != reason }
+        problem().takeIf { this != Receipt.Rejected(reason) }
 }

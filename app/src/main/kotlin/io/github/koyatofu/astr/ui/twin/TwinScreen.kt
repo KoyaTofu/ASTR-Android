@@ -96,7 +96,7 @@ private fun Personality(uiState: TwinUiState) {
 private fun SaveBar(uiState: TwinUiState, onSave: () -> Unit) {
     Column(modifier = Modifier.padding(16.dp)) {
         uiState.problems.forEach {
-            Text(stringResource(R.string.problem, it), color = MaterialTheme.colorScheme.error)
+            Text(it, color = MaterialTheme.colorScheme.error)
         }
         if (uiState.saved) {
             Text(

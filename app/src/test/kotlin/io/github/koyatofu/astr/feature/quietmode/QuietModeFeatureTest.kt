@@ -30,7 +30,7 @@ class QuietModeFeatureTest {
     private suspend fun start(until: String? = null, caller: Caller = Caller.User) =
         f.feature.start(call(caller), until?.let(::at))
 
-    private suspend fun release() = f.feature.release(call())
+    private suspend fun release(confirmed: Boolean = false) = f.feature.release(call(), confirmed)
 
     private suspend fun sync(edited: Boolean = false) = f.feature.sync(call(Caller.Event), edited)
 
@@ -86,20 +86,20 @@ class QuietModeFeatureTest {
 
     /**
      * 番号：TEST-QUIET-02
-     * 確かめること：もう聞かないモード中なら、終わる時刻は遅いほうになること。
-     * 成功の条件：延びることはあっても早まらず、解除するまでの後に時刻を渡しても変わらない。
+     * 確かめること：もう聞かないモード中なら、終わる時刻は後から言ったほうになること。
+     * 成功の条件：延ばすのも早めるのもでき、解除するまでの後に時刻を渡すと、その時刻に終わる。
      */
     @Test
-    fun start_again_keepsLaterEnd() = quietTest {
+    fun start_again_usesLastEnd() = quietTest {
         start("10:00")
         assertDone(start("11:00"))
         assertEquals(at("11:00"), state.until)
         assertDone(start("10:30"))
-        assertEquals(at("11:00"), state.until)
+        assertEquals(at("10:30"), state.until)
         assertDone(start())
         assertNull(state.until)
         assertDone(start("12:00"))
-        assertEquals(QuietState(AstrMode.QUIET), state)
+        assertEquals(QuietState(AstrMode.QUIET, at("12:00")), state)
     }
 
     /**
@@ -129,10 +129,10 @@ class QuietModeFeatureTest {
     /**
      * 番号：TEST-QUIET-03
      * 確かめること：解除すると通常に戻り、断る場面では何も変わらないこと。
-     * 成功の条件：通常のときと、時間割の聞かない時間の中は断る。中では通知に解除を出さない。
+     * 成功の条件：通常のときは断る。時間割の聞かない時間の中では確認を求め、通知に解除を出さない。
      */
     @Test
-    fun release_returnsToNormalExceptInQuietTime() = quietTest {
+    fun release_returnsToNormalOrAsks() = quietTest {
         assertRejected("聞かないモードでない", release())
         start()
         assertDone(release())
@@ -144,9 +144,88 @@ class QuietModeFeatureTest {
         f.addQuietTime("09:30", "10:00")
         f.clock.now = at("09:30")
         sync()
-        assertRejected("時間割の聞かない時間の中", release())
+        assertEquals(Receipt.NeedsConfirmation("時間割の聞かない時間の中"), release())
         assertEquals(AstrMode.QUIET, state.mode)
         assertEquals(FakeQuietNotifier.Shown(at("10:00"), releasable = false), f.notifier.shown)
+    }
+
+    /**
+     * 番号：TEST-QUIET-20
+     * 確かめること：時間割の聞かない時間の途中で解除でき、次の聞かない時間からまた始まること。
+     * 成功の条件：合わせ直しても、動き直しても、時間割を直しても、その終わりまでは通常のまま。次の始まりで聞かないになる。
+     */
+    @Test
+    fun release_inQuietTime_lastsUntilItsEnd() = quietTest {
+        f.addQuietTime("09:30", "12:00")
+        f.addQuietTime("11:00", "13:00")
+        f.addQuietTime("15:00", "16:00")
+        f.clock.now = at("09:30")
+        sync()
+        assertDone(release(confirmed = true))
+        assertEquals(normal, state)
+        assertEquals(at("15:00"), f.waker.quietAt)
+        assertNull(f.notifier.shown)
+
+        f.clock.now = at("11:30")
+        assertDone(sync())
+        assertEquals(normal, state)
+        f.restart()
+        assertDone(sync())
+        assertEquals(normal, state)
+        assertEquals(AstrMode.NORMAL, f.mode.current())
+        f.addQuietTime("13:00", "13:30")
+        assertDone(sync(edited = true))
+        assertEquals(normal, state)
+        assertEquals(at("13:00"), f.waker.quietAt)
+
+        f.clock.now = at("13:00")
+        assertEquals(AstrMode.QUIET, f.mode.current())
+        assertDone(sync())
+        assertEquals(at("13:30"), state.quietEnd)
+    }
+
+    /**
+     * 番号：TEST-QUIET-20
+     * 確かめること：途中で解除した聞かない時間が終わった後や、時計を戻した後の動き。
+     * 成功の条件：電源が切れている間に終わっても通常のまま。1 日戻すと、解除の印は効かず聞かないになる。自分で始め直したら印は消える。
+     */
+    @Test
+    fun release_inQuietTime_edges() = quietTest {
+        f.addQuietTime("09:30", "12:00")
+        f.clock.now = at("10:00")
+        assertDone(sync())
+        assertDone(release(confirmed = true))
+        f.restart()
+        f.clock.now = at("14:00")
+        assertDone(sync())
+        assertEquals(normal, state)
+
+        f.clock.now = at("10:00", DAY.plusDays(1))
+        assertDone(sync())
+        assertDone(release(confirmed = true))
+        f.clock.now = at("10:00")
+        assertDone(sync())
+        assertEquals(AstrMode.QUIET, state.mode)
+
+        assertDone(release(confirmed = true))
+        assertDone(start())
+        assertDone(sync())
+        assertEquals(QuietState(AstrMode.QUIET, null, at("12:00")), state)
+    }
+
+    /**
+     * 番号：TEST-QUIET-04
+     * 確かめること：一度だけ保存に失敗しても、自分でやり直すこと。
+     * 成功の条件：始めるのも解除するのも「実行した」になる。
+     */
+    @Test
+    fun writeFailureOnce_isRetried() = quietTest {
+        f.saved.failNextWrites = 2
+        assertDone(start())
+        f.saved.failNextWrites = 2
+        assertDone(release())
+        assertEquals(normal, state)
+        assertEquals(false, f.saved.saved?.on)
     }
 
     /**
@@ -326,15 +405,15 @@ class QuietModeFeatureTest {
 
     /**
      * 番号：TEST-QUIET-17
-     * 確かめること：モードが分からないときに始めても、保存した聞かないモードを短くしないこと。
-     * 成功の条件：遅いほうの時刻になり、読めなければ解除するまでになる。
+     * 確かめること：モードが分からないときに始めても、後から言った時刻になること。
+     * 成功の条件：渡した時刻になり、保存した状態が読めなければ解除するまでになる。
      */
     @Test
-    fun startBeforeSync_keepsSavedMode() = quietTest {
+    fun startBeforeSync_usesLastEnd() = quietTest {
         start("11:00")
         f.restart()
         assertDone(start("10:00"))
-        assertEquals(QuietState(AstrMode.QUIET, at("11:00")), state)
+        assertEquals(QuietState(AstrMode.QUIET, at("10:00")), state)
 
         f.restart()
         f.saved.failReads = true

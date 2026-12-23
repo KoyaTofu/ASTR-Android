@@ -25,7 +25,7 @@
     <string name="notice_api_key_rejected">API キーが使えないみたい</string>
     <string name="notice_no_credit">Claude の残高がなくなったみたい。Console で確かめてね</string>
     <string name="notice_spend_limit">今月の上限に達したみたい。Console で確かめてね</string>
-    <string name="notice_storage">スマホに保存できなかったよ。空き容量を確かめてね</string>
+    <string name="notice_storage">ごめん、失敗した。もう一回やって</string>
     <string name="notice_open_settings">設定を開く</string>
     <string name="notice_open_console">Console を開く</string>
     <string name="notice_allow">許可する</string>
@@ -44,8 +44,11 @@
     <string name="quiet_cancel">やめる</string>
     <string name="quiet_until_released">聞かないモード中。解除するまで聞かないよ</string>
     <string name="quiet_until">聞かないモード中。%1$s まで聞かないよ</string>
-    <string name="quiet_by_timetable">時間割の聞かない時間だよ。%1$s まで解除できないよ</string>
+    <string name="quiet_by_timetable">時間割の聞かない時間だよ（%1$s まで）</string>
     <string name="quiet_release">解除</string>
+    <string name="quiet_release_and_talk">解除して話す</string>
+    <string name="quiet_ask_release">今は聞かないモードですよ。解除する？</string>
+    <string name="quiet_ask_talk">今聞かないモードだよ、大丈夫？</string>
     <string name="quiet_open_timetable">時間割を開く</string>
     <string name="notify_quiet_channel">聞かないモード</string>
     <string name="notify_quiet_title">聞かないモード中</string>
@@ -80,7 +83,6 @@
     <string name="timetable_exceptions_note">この日に始まる予定を、全部休みにするよ。</string>
     <string name="timetable_exception_add">休みの日を足す</string>
     <string name="timetable_exception_remove">戻す</string>
-    <string name="problem">できなかったよ（%1$s）</string>
     <string name="forget_ask">「%1$s」を忘れる？ 議事録には残るよ</string>
     <string name="forget_confirm">消す</string>
     <string name="forget_keep">やめる</string>
@@ -149,7 +151,7 @@
     <string name="settings_budget_range">1〜1,000,000 円で入れてね</string>
     <string name="settings_rate_range">1〜10,000 円で入れてね</string>
     <string name="settings_budget_note">目安額の 80% と 100% で、それぞれ月に 1 回だけ知らせます。</string>
-    <string name="settings_save_failed">保存できませんでした。もう一度試してください。</string>
+    <string name="settings_save_failed">ごめん、失敗した。もう一回やって</string>
 
     <!-- 双子の画面と、はじめての設定の画面 -->
     <string name="twin_title">双子</string>

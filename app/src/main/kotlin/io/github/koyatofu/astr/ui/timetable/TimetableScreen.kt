@@ -137,7 +137,7 @@ private fun TopBar(onBack: () -> Unit) {
 private fun Problem(reason: String?) {
     if (reason == null) return
     Text(
-        stringResource(R.string.problem, reason),
+        reason,
         color = MaterialTheme.colorScheme.error
     )
 }

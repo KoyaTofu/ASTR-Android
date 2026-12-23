@@ -15,6 +15,7 @@ import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -68,21 +69,13 @@ class AiToolbox @Inject constructor(
         val wanted = quietEnd(input)
         val receipt = remote.startQuietMode(wanted)
         if (receipt !is Receipt.Done) return receipt.reason()
-        // 前から続いている聞かないモードのほうが長いことがあるので、押した後の状態から答える
-        val state = quiet.state
-        val end = state.until
+        // 時間割の聞かない時間の中では、頼まれた時刻に終わらないので、押した後の状態から答える
+        val end = quiet.state.until
         val until = end?.let { "${it.toClockText(clock.now(), zone.get())} まで" } ?: "解除するまで"
-        val note = when {
-            state.quietEnd != null -> {
-                val quietEnd = state.quietEnd.toClockText(clock.now(), zone.get())
-                "今は時間割の聞かない時間の中なので、$quietEnd までは解除もできない。"
-            }
-
-            wanted != null && (end == null || end > wanted) ->
-                "前からの聞かないモードのほうが長いので、早められない。" +
-                    "早めたいなら、解除してから始め直す。"
-
-            else -> ""
+        val note = if (wanted != null && end == null) {
+            "時間割の聞かない時間に重なるので、頼まれた時刻では終わらない。"
+        } else {
+            ""
         }
         return "聞かないモードにした。${until}聞かない。${note}この返事は声では出ず、文字で出る"
     }
@@ -93,7 +86,9 @@ class AiToolbox @Inject constructor(
         val receipt = remote.startTimer(seconds.seconds, input.value("label")?.contentOrNull)
         if (receipt !is Receipt.Done) return receipt.reason()
         val started = alarms.state.timers.maxByOrNull { it.id }
-        return "タイマーをかけた。鳴る時刻は ${started?.dueAt?.toClock()}"
+        val length = seconds.seconds.toLengthText()
+        return "${length}のタイマーをかけた。鳴る時刻は ${started?.dueAt?.toClock()}。" +
+            "聞き間違いに気づけるように、「${length}のタイマーをかけたよ」のように、長さを必ず言う"
     }
 
     private suspend fun stopTimer(input: JsonObject): String {
@@ -114,6 +109,12 @@ class AiToolbox @Inject constructor(
             val how = if (it.ringing) "鳴っている" else "${it.dueAt.toClock()} に鳴る"
             "番号 ${it.id}、${it.label ?: "名前なし"}、$how"
         }
+    }
+
+    private fun Duration.toLengthText(): String = toComponents { hours, minutes, seconds, _ ->
+        listOf(hours to "時間", minutes.toLong() to "分", seconds.toLong() to "秒")
+            .filter { (number, _) -> number > 0 }
+            .joinToString("") { (number, unit) -> "$number$unit" }
     }
 
     private fun Instant.toClock(): String =
@@ -145,6 +146,7 @@ class AiToolbox @Inject constructor(
             description = "聞かないモードを始める。マイクを閉じ、声も出さなくなる。" +
                 "「しばらく聞かないで」「1 時間黙ってて」「7 時まで聞かないで」などと頼まれたときに使う。" +
                 "minutes と until のどちらも渡さなければ、相手が解除するまで続く。" +
+                "もう聞かないモード中でも、後から言われた長さや時刻で上書きする。" +
                 "解除は AI からはできない。頼まれたら、画面か通知の「解除」を押すよう伝える。",
             inputSchema = buildJsonObject {
                 put("type", "object")
@@ -169,7 +171,7 @@ class AiToolbox @Inject constructor(
                 putJsonObject("properties") {
                     putJsonObject("seconds") {
                         put("type", "integer")
-                        put("description", "長さ（秒）。1〜86400")
+                        put("description", "長さ（秒）。1 以上")
                     }
                     putJsonObject("label") {
                         put("type", "string")

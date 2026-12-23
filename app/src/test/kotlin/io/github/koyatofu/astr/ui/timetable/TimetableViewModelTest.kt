@@ -4,6 +4,7 @@ import io.github.koyatofu.astr.data.timetable.Timetable
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.DAY
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.quietEntry
 import io.github.koyatofu.astr.remote.RemoteFixture
+import io.github.koyatofu.astr.ui.TRY_AGAIN
 import java.time.DayOfWeek
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,11 +77,11 @@ class TimetableViewModelTest {
         vm.onEdit(null)
         vm.onSave()
         assertNotNull(ui.editing)
-        assertEquals("曜日がない", ui.problem)
+        assertEquals("できなかったよ（曜日がない）", ui.problem)
         x.timetables.failWrites = true
         vm.onEditingChanged(quietEntry("09:00", "10:00"))
         vm.onSave()
-        assertEquals("保存できない", ui.problem)
+        assertEquals(TRY_AGAIN, ui.problem)
         vm.onEditDismiss()
         assertNull(ui.problem)
 
