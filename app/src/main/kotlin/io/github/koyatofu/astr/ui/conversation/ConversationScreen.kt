@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +34,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +71,7 @@ import io.github.koyatofu.astr.frontdesk.Activity
 import io.github.koyatofu.astr.frontdesk.FrontDeskState
 import io.github.koyatofu.astr.frontdesk.Notice
 import io.github.koyatofu.astr.ui.VOICE_PERMISSIONS
+import io.github.koyatofu.astr.ui.VoiceOutsideDialog
 import io.github.koyatofu.astr.ui.rememberLinkOpener
 import io.github.koyatofu.astr.ui.theme.AstrColors
 import io.github.koyatofu.astr.ui.theme.AstrTheme
@@ -113,6 +116,9 @@ fun ConversationRoute(
             onInputCleared = viewModel::onInputCleared,
             onRetry = viewModel::onRetry,
             onDismissNotice = viewModel::onDismissNotice,
+            onDismissKeyLine = viewModel::onDismissKeyLine,
+            onAskVoice = viewModel::onAskVoice,
+            onVoiceAnswer = viewModel::onVoiceAnswer,
             onDismissBudgetNotice = viewModel::onDismissBudgetNotice
         ),
         modifier = modifier
@@ -178,6 +184,9 @@ data class ConversationActions(
     val onInputCleared: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onDismissNotice: () -> Unit = {},
+    val onDismissKeyLine: () -> Unit = {},
+    val onAskVoice: () -> Unit = {},
+    val onVoiceAnswer: (Boolean) -> Unit = {},
     val onDismissBudgetNotice: () -> Unit = {}
 )
 
@@ -198,6 +207,7 @@ fun ConversationScreen(
             VoiceButtons(uiState.desk, actions)
         }
         uiState.quietAsk?.let { ReleaseDialog(it, actions) }
+        if (uiState.askingVoice) VoiceOutsideDialog(actions.onVoiceAnswer)
     }
 }
 
@@ -248,6 +258,10 @@ private fun Banners(uiState: ConversationUiState, actions: ConversationActions) 
     uiState.problem?.let {
         Banner(it, close, actions.onDismissProblem)
     }
+    // 会話で断られた案内が出ていれば、同じことを 2 つ並べない
+    if (uiState.desk.notice != Notice.API_KEY_REJECTED) {
+        uiState.keyLine?.let { KeyBanner(it, actions) }
+    }
     uiState.desk.notice?.let { notice ->
         Banner(stringResource(notice.text()), close, actions.onDismissNotice) {
             NoticeButton(notice, actions)
@@ -259,6 +273,35 @@ private fun Banners(uiState: ConversationUiState, actions: ConversationActions) 
             stringResource(R.string.conversation_budget, level.percent),
             close,
             actions.onDismissBudgetNotice
+        )
+    }
+}
+
+@Composable
+private fun KeyBanner(line: KeyLine, actions: ConversationActions) {
+    if (line == KeyLine.REJECTED) {
+        Banner(
+            stringResource(R.string.notice_api_key_rejected),
+            stringResource(R.string.conversation_close),
+            actions.onDismissKeyLine
+        ) { NoticeButton(Notice.API_KEY_REJECTED, actions) }
+        return
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        if (line == KeyLine.CHECKING) CircularProgressIndicator(modifier = Modifier.size(16.dp))
+        val text = when (line) {
+            KeyLine.CHECKING -> R.string.key_checking
+            KeyLine.USABLE -> R.string.key_usable
+            else -> R.string.key_unchecked
+        }
+        Text(
+            stringResource(text),
+            style = MaterialTheme.typography.bodySmall,
+            color = AstrColors.Muted
         )
     }
 }
@@ -419,6 +462,7 @@ private fun Notice.text(): Int = when (this) {
     Notice.MIC_PERMISSION -> R.string.notice_mic_permission
     Notice.QUIET -> R.string.notice_quiet
     Notice.MIC_UNAVAILABLE -> R.string.notice_mic_unavailable
+    Notice.VOICE_LEAVES_DEVICE -> R.string.notice_voice_outside
     Notice.VOICE_OUTPUT_FAILED -> R.string.notice_voice_output
     Notice.API_KEY_REJECTED -> R.string.notice_api_key_rejected
     Notice.NO_CREDIT -> R.string.notice_no_credit
@@ -434,6 +478,9 @@ private fun NoticeButton(notice: Notice, actions: ConversationActions) {
             R.string.notice_open_settings to actions.onOpenSettings
 
         Notice.MIC_PERMISSION -> R.string.notice_allow to actions.onAllowMicrophone
+
+        Notice.VOICE_LEAVES_DEVICE ->
+            R.string.notice_voice_outside_change to actions.onAskVoice
 
         Notice.NO_CREDIT -> R.string.notice_open_console to { openLink(BILLING_URL) }
 

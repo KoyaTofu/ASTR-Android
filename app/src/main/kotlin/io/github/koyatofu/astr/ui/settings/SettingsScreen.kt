@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +72,7 @@ fun SettingsRoute(
             onClearApiKeyClick = viewModel::onClearApiKeyClick,
             onClearApiKeyDismiss = viewModel::onClearApiKeyDismiss,
             onClearApiKeyConfirm = viewModel::onClearApiKeyConfirm,
+            onVoiceOutside = viewModel::onVoiceOutside,
             onBudgetInput = viewModel::onBudgetInput,
             onRateInput = viewModel::onRateInput,
             onCommitNumbers = { viewModel.commitNumbers() }
@@ -91,6 +93,7 @@ data class SettingsActions(
     val onClearApiKeyClick: () -> Unit = {},
     val onClearApiKeyDismiss: () -> Unit = {},
     val onClearApiKeyConfirm: () -> Unit = {},
+    val onVoiceOutside: (Boolean) -> Unit = {},
     val onBudgetInput: (String) -> Unit = {},
     val onRateInput: (String) -> Unit = {},
     val onCommitNumbers: () -> Unit = {}
@@ -130,6 +133,7 @@ fun SettingsScreen(
             }
             if (uiState.loaded) {
                 ApiKeySection(uiState, actions)
+                VoiceSection(uiState.voiceOutside, actions.onVoiceOutside)
                 UsageSection(uiState)
                 NumbersSection(uiState, actions)
             }
@@ -171,6 +175,20 @@ private fun SettingsTopBar(onBack: () -> Unit) {
             )
         }
         Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+private fun VoiceSection(outside: Boolean, onChange: (Boolean) -> Unit) {
+    SectionCard(stringResource(R.string.settings_voice)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.settings_voice_outside), modifier = Modifier.weight(1f))
+            Switch(checked = outside, onCheckedChange = onChange)
+        }
+        Text(
+            stringResource(R.string.settings_voice_note),
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 

@@ -11,6 +11,7 @@ import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.core.usage.UsageMeter
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
+import io.github.koyatofu.astr.data.settings.VoiceOutside
 import io.github.koyatofu.astr.data.usage.FakeUsageRepository
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
@@ -22,6 +23,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -58,7 +61,8 @@ class SettingsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun TestScope.viewModel() = SettingsViewModel(remote, feature, meter, this)
+    private fun TestScope.viewModel() =
+        SettingsViewModel(remote, feature, remotes.savedKey, meter, this)
 
     // region API キー
 
@@ -153,6 +157,30 @@ class SettingsViewModelTest {
         assertEquals(800, settings.settings.value.monthlyBudgetYen)
     }
 
+    /**
+     * 番号：TEST-CONV-77
+     * 確かめること：保存してある API キーを確かめた結果が、設定の画面に出ること。
+     * 成功の条件：確かめるまでは「保存済み」で、使えると「使えます」になる。声を外に送ってよいかも変えられる。
+     */
+    @Test
+    fun savedKeyCheck_isShown() = runTest {
+        settings.saveApiKey("sk-ant-1234")
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(ApiKeyStatus.NotChecked, vm.uiState.value.apiKeyStatus)
+        remotes.events.checkApiKey()
+        advanceUntilIdle()
+        assertEquals(ApiKeyStatus.Usable, vm.uiState.value.apiKeyStatus)
+        assertFalse(vm.uiState.value.checkingSavedKey)
+
+        assertFalse(vm.uiState.value.voiceOutside)
+        vm.onVoiceOutside(true)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.voiceOutside)
+        assertEquals(VoiceOutside.ALLOWED, settings.settings.value.voiceOutside)
+        currentCoroutineContext().cancelChildren()
+    }
+
     // endregion
 
     // region 目安額とドル円レート、使用量
@@ -214,7 +242,9 @@ class SettingsViewModelTest {
         val vm = ViewModelProvider.create(
             store,
             viewModelFactory {
-                initializer { SettingsViewModel(remote, feature, meter, this@runTest) }
+                initializer {
+                    SettingsViewModel(remote, feature, remotes.savedKey, meter, this@runTest)
+                }
             }
         )[SettingsViewModel::class]
 

@@ -21,6 +21,15 @@
     <string name="notice_mic_permission">マイクを使えるようにすると、声で話せるよ</string>
     <string name="notice_quiet">今は聞かないモードだよ。文字なら話せるよ</string>
     <string name="notice_mic_unavailable">今はマイクが使えないみたい。文字で話してね</string>
+    <string name="notice_voice_outside">声をスマホの外に送らない設定だから、文字で話してね</string>
+    <string name="notice_voice_outside_change">声も使う</string>
+    <string name="voice_outside_title">声をスマホの外に送っていい？</string>
+    <string name="voice_outside_text">このスマホの中だけでは、日本語の声を文字にできないみたい。話した声を、スマホの音声認識の会社（多くのスマホでは Google）に送って、文字にしてもらうよ。送らないときは、文字だけで話せるよ。後から設定で変えられるよ。</string>
+    <string name="voice_outside_allow">送っていい</string>
+    <string name="voice_outside_deny">文字だけにする</string>
+    <string name="key_checking">API キーを確かめているよ</string>
+    <string name="key_usable">API キーは使えるよ</string>
+    <string name="key_unchecked">API キーを確かめられなかったよ。次に開いたとき、また確かめるね</string>
     <string name="notice_voice_output">声が出せないみたい。文字で答えるね</string>
     <string name="notice_api_key_rejected">API キーが使えないみたい</string>
     <string name="notice_no_credit">Claude の残高がなくなったみたい。Console で確かめてね</string>
@@ -123,6 +132,10 @@
     <string name="settings_api_key">API キー</string>
     <string name="settings_api_key_usable">使えます</string>
     <string name="settings_api_key_saved">保存済み</string>
+    <string name="settings_api_key_stopped">使えないみたい。消して、新しい API キーを入れてください。</string>
+    <string name="settings_voice">声の認識</string>
+    <string name="settings_voice_outside">声をスマホの外に送ってよい</string>
+    <string name="settings_voice_note">スマホの中だけで声を文字にできないときに使います。オフのままなら、文字だけで話します。</string>
     <string name="settings_api_key_clear">API キーを消す</string>
     <string name="settings_api_key_hint">Console で作った API キーを貼り付けてください</string>
     <string name="settings_api_key_show">表示</string>
@@ -196,7 +209,7 @@
     <string name="onboarding_title">ASTR へようこそ</string>
     <string name="onboarding_about">ASTR は、あなたの双子のような相棒と話すアプリだよ。始める前に、次のことを読んでね。</string>
     <string name="onboarding_sent">発言の文字と時刻、覚えていること、双子の設定と性格の質問の答え、動いているタイマーを、Claude を作っている Anthropic に送って、返事をもらうよ。</string>
-    <string name="onboarding_voice">声は、スマホの音声認識で文字にするよ。機種によっては、音声がその会社に送られるよ。</string>
+    <string name="onboarding_voice">声は、スマホの中で文字にするよ。スマホの中だけでできないときは、声を外に送っていいか、先に聞くよ。</string>
     <string name="onboarding_stored">会話と記憶は、スマホの中に暗号にして置くよ。</string>
     <string name="onboarding_consent">同意して始める</string>
     <string name="onboarding_api_key_title">API キーを入れる</string>

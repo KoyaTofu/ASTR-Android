@@ -10,6 +10,9 @@ import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.frontdesk.FrontDeskState
 import java.time.LocalDate
 
+/** API キーを確かめた結果の出し方。[REJECTED] のほかは、少したつと消える。 */
+enum class KeyLine { CHECKING, USABLE, UNCHECKED, REJECTED }
+
 /** 会話の画面の状態。 */
 data class ConversationUiState(
     val desk: FrontDeskState = FrontDeskState(),
@@ -25,6 +28,10 @@ data class ConversationUiState(
     val quiet: QuietBanner? = null,
     /** 聞かないモードを解除していいかを聞いている。 */
     val quietAsk: QuietAsk? = null,
+    /** 保存してある API キーを確かめた結果。出すものがなければ null。 */
+    val keyLine: KeyLine? = null,
+    /** 声を端末の外に送ってよいかを聞いている。 */
+    val askingVoice: Boolean = false,
     val timers: List<TimerRow> = emptyList(),
     /** 消していいかを聞いている記憶。 */
     val pendingForget: PendingForget? = null,

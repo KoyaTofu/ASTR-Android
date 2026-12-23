@@ -26,8 +26,12 @@ data class AstrSettings(
     val budgetNotice80YearMonth: YearMonth? = null,
     val budgetNotice100YearMonth: YearMonth? = null,
     val twin: TwinProfile = TwinProfile(),
-    val setup: SetupProgress = SetupProgress()
+    val setup: SetupProgress = SetupProgress(),
+    val voiceOutside: VoiceOutside = VoiceOutside.NOT_ASKED
 )
+
+/** 端末の中だけで声を文字にできないとき、声を端末の外に送ってよいか。値の名前を文字で保存する。 */
+enum class VoiceOutside { NOT_ASKED, ALLOWED, DENIED }
 
 /** 100 万トークンあたりの単価。100 万分の 1 ドル単位（0.10 ドルなら 100,000）。 */
 data class ModelPrice(

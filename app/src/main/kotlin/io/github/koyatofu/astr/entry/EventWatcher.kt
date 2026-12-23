@@ -11,7 +11,9 @@ import io.github.koyatofu.astr.core.usage.UsageMeter
 import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.data.timetable.TimetableRepository
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
+import io.github.koyatofu.astr.feature.profile.ApiKeyStatus
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
+import io.github.koyatofu.astr.feature.profile.SavedKeyFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import io.github.koyatofu.astr.remote.EventRemote
 import javax.inject.Inject
@@ -42,6 +44,7 @@ class EventWatcher @Inject constructor(
     private val timetables: TimetableRepository,
     private val quiet: QuietModeFeature,
     private val alarms: AlarmFeature,
+    private val savedKey: SavedKeyFeature,
     private val mode: ModeController,
     private val ringer: AlarmRinger,
     private val clock: Clock
@@ -54,10 +57,16 @@ class EventWatcher @Inject constructor(
         watchBudget()
         watchQuietMode()
         watchTimers()
+        watchApiKey()
     }
 
     /** 画面が前に出るたびに呼ぶ。 */
     fun onScreen() = screens.update { it + 1 }
+
+    // 画面が前に出たときに、API キーを確かめる。使えると分かった後は、アプリを開き直すまで確かめない
+    private fun watchApiKey() = watch(screens) { shown ->
+        if (shown > 0 && savedKey.state.status != ApiKeyStatus.Usable) remote.checkApiKey()
+    }
 
     // 動き出したとき、画面が前に出たとき、見直す時刻が来たとき、時間割が変わったときに合わせ直す
     private fun watchQuietMode() {

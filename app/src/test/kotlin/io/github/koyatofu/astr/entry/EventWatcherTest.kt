@@ -1,11 +1,16 @@
 package io.github.koyatofu.astr.entry
 
 import io.github.koyatofu.astr.arch.remote.Receipt
+import io.github.koyatofu.astr.core.ai.ApiKeyCheck
+import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.core.mode.AstrMode
+import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.data.usage.UsageRecord
+import io.github.koyatofu.astr.feature.profile.ApiKeyStatus
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
+import io.github.koyatofu.astr.feature.profile.SavedKeyState
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture.Companion.at
 import io.github.koyatofu.astr.feature.quietmode.QuietState
 import io.github.koyatofu.astr.remote.RemoteFixture
@@ -44,6 +49,60 @@ class EventWatcherTest {
             )
         )
     }
+
+    // region API キーの確認
+
+    /**
+     * 番号：TEST-CONV-77
+     * 確かめること：アプリを開いたときに、保存してある API キーを確かめること。
+     * 成功の条件：画面が出る前は確かめない。使えると分かった後は確かめず、確かめられなかった後は次に開いたときに確かめ直す。
+     * キーがなければ何も出さない。確かめている間も、設定のほかのボタンは断られない。
+     */
+    @Test
+    fun appOpened_checksSavedKey() = runTest {
+        val watcher = x.watcher(backgroundScope)
+        watcher.start()
+        watcher.onScreen()
+        runCurrent()
+        assertEquals(SavedKeyState(), x.savedKey.state)
+
+        settings.saveApiKey("sk-ant-1234")
+        x.llm.result = ApiKeyCheck.Invalid(LlmFailure(FailureCause.NO_NETWORK, "切れている"))
+        watcher.onScreen()
+        runCurrent()
+        assertEquals(
+            SavedKeyState("1234", status = ApiKeyStatus.Unusable(FailureCause.NO_NETWORK)),
+            x.savedKey.state
+        )
+
+        x.llm.result = ApiKeyCheck.Valid
+        x.llm.delay = 3.seconds
+        watcher.onScreen()
+        runCurrent()
+        assertTrue(x.savedKey.state.checking)
+        assertEquals(Receipt.Done(Unit), user.setMonthlyBudget(600))
+        advanceTimeBy(4.seconds)
+        assertEquals(SavedKeyState("1234", status = ApiKeyStatus.Usable), x.savedKey.state)
+        watcher.onScreen()
+        runCurrent()
+        assertEquals(2, x.llm.checkedKeys.size)
+    }
+
+    /**
+     * 番号：TEST-CONV-77
+     * 確かめること：API キーの確認が返ってこないとき、10 秒で諦めること。
+     * 成功の条件：確かめられなかったことになり、確認中のまま残らない。
+     */
+    @Test
+    fun savedKeyCheck_tooSlow_givesUp() = runTest {
+        settings.saveApiKey("sk-ant-1234")
+        x.llm.delay = 1.minutes
+        assertTrue(events.checkApiKey() is Receipt.Failed)
+        val expected = ApiKeyStatus.Unusable(FailureCause.DEADLINE)
+        assertEquals(SavedKeyState("1234", status = expected), x.savedKey.state)
+    }
+
+    // endregion
 
     // region 目安額の知らせ
 

@@ -106,7 +106,8 @@ class DataStoreSettingsRepositoryTest {
                 Instant.fromEpochMilliseconds(1_001),
                 Instant.fromEpochMilliseconds(1_002),
                 Instant.fromEpochMilliseconds(1_003)
-            )
+            ),
+            voiceOutside = VoiceOutside.DENIED
         )
         repository.update { changed }.getOrThrow()
         assertEquals(changed, repository.settings.first())

@@ -12,6 +12,7 @@ import io.github.koyatofu.astr.data.usage.FakeUsageRepository
 import io.github.koyatofu.astr.entry.EventWatcher
 import io.github.koyatofu.astr.feature.alarm.TimerFixture
 import io.github.koyatofu.astr.feature.memory.MemoryFeature
+import io.github.koyatofu.astr.feature.profile.SavedKeyFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietFixture
 import kotlinx.coroutines.CoroutineScope
@@ -28,13 +29,14 @@ class RemoteFixture(
     val quiet = quietParts.feature
     val timetables = quietParts.timetables
     val profile = TwinProfileFeature(settings, llm, clock)
+    val savedKey = SavedKeyFeature(settings, llm, clock)
     val timerParts = TimerFixture(clock, timetables, quietParts.waker)
     val alarms = timerParts.feature
     val memories = FakeMemoryRepository()
     val memory = MemoryFeature(memories, conversations, settings, clock) { QuietFixture.ZONE }
     val log = CallLog(capacity = 50)
     val user = UserRemote(profile, quiet, alarms, memory, log, clock)
-    val events = EventRemote(profile, quiet, alarms, log, clock)
+    val events = EventRemote(profile, quiet, alarms, savedKey, log, clock)
     val ai = AiRemote(quiet, alarms, memory, profile, log, clock)
     val toolbox = AiToolbox(
         ai,
@@ -55,6 +57,7 @@ class RemoteFixture(
         timetables,
         quiet,
         alarms,
+        savedKey,
         quietParts.mode,
         timerParts.ringer,
         clock

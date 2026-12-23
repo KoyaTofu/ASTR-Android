@@ -1,11 +1,15 @@
 package io.github.koyatofu.astr.ui.onboarding
 
+import io.github.koyatofu.astr.core.mode.ModeController
+import io.github.koyatofu.astr.core.voice.FakeSpeechToText
+import io.github.koyatofu.astr.core.voice.MicrophoneGate
 import io.github.koyatofu.astr.data.settings.AstrSettings
 import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
 import io.github.koyatofu.astr.data.settings.PersonalityAnswers
 import io.github.koyatofu.astr.data.settings.Politeness
 import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.data.settings.TwinProfile
+import io.github.koyatofu.astr.data.settings.VoiceOutside
 import io.github.koyatofu.astr.remote.RemoteFixture
 import io.github.koyatofu.astr.ui.navigation.StartViewModel
 import kotlin.time.Duration.Companion.seconds
@@ -32,6 +36,7 @@ import org.junit.Test
 class OnboardingViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val x = RemoteFixture()
+    private val ears = FakeSpeechToText(MicrophoneGate(ModeController(x.clock)) { true })
     private val saved get() = x.settings.settings.value
 
     @Before
@@ -41,7 +46,7 @@ class OnboardingViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(settings: SettingsRepository = x.settings) =
-        OnboardingViewModel(x.user, settings)
+        OnboardingViewModel(x.user, settings, ears)
 
     /** 読み終えるのを待たせられる設定。 */
     private class SlowSettings(private val inner: FakeSettingsRepository) :
@@ -84,6 +89,35 @@ class OnboardingViewModelTest {
             saved.twin
         )
         assertNotNull(saved.setup.doneAt)
+    }
+
+    /**
+     * 番号：TEST-TWIN-13
+     * 確かめること：端末の中だけで声を文字にできないとき、権限の後に、外に送ってよいかを聞くこと。
+     * 成功の条件：答えるまで次へ進まない。答えは残り、戻ってもう一度許可しても聞かない。中でできるなら聞かない。
+     */
+    @Test
+    fun voiceOutside_isAskedAfterPermissions() = runTest(dispatcher) {
+        x.user.consent()
+        val vm = viewModel()
+        vm.onNext(OnboardingStep.API_KEY)
+        vm.onPermissionsAnswered()
+        assertEquals(OnboardingStep.TWIN, vm.uiState.value.step)
+        assertEquals(VoiceOutside.NOT_ASKED, saved.voiceOutside)
+
+        vm.onBack()
+        ears.worksInside = false
+        vm.onPermissionsAnswered()
+        assertTrue(vm.uiState.value.askingVoice)
+        assertEquals(OnboardingStep.PERMISSIONS, vm.uiState.value.step)
+        vm.onVoiceAnswer(false)
+        assertEquals(OnboardingStep.TWIN, vm.uiState.value.step)
+        assertEquals(VoiceOutside.DENIED, saved.voiceOutside)
+
+        vm.onBack()
+        vm.onPermissionsAnswered()
+        assertFalse(vm.uiState.value.askingVoice)
+        assertEquals(OnboardingStep.TWIN, vm.uiState.value.step)
     }
 
     /**

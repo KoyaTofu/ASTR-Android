@@ -30,6 +30,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.koyatofu.astr.R
 import io.github.koyatofu.astr.ui.VOICE_PERMISSIONS
+import io.github.koyatofu.astr.ui.VoiceOutsideDialog
 import io.github.koyatofu.astr.ui.settings.ApiKeySetup
 import io.github.koyatofu.astr.ui.theme.AstrTheme
 import io.github.koyatofu.astr.ui.twin.ChangeForm
@@ -48,7 +49,7 @@ fun OnboardingRoute(
     // 許可されても断られても、次へ進む。話すときに、もう一度案内する
     val permissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { viewModel.onNext(OnboardingStep.PERMISSIONS) }
+    ) { viewModel.onPermissionsAnswered() }
     LaunchedEffect(uiState.finished) { if (uiState.finished) onFinished() }
     OnboardingScreen(
         uiState = uiState,
@@ -65,6 +66,7 @@ fun OnboardingRoute(
         ),
         modifier = modifier
     ) { ApiKeySetup(onNext = { viewModel.onNext(OnboardingStep.API_KEY) }) }
+    if (uiState.askingVoice) VoiceOutsideDialog(viewModel::onVoiceAnswer)
 }
 
 /** はじめての設定の画面で押せるもの。 */

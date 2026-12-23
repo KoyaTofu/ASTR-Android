@@ -1,13 +1,18 @@
 package io.github.koyatofu.astr.core.voice
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.IntentFilter
 import android.os.Bundle
+import android.speech.RecognitionService
+import android.speech.RecognitionSupport
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import io.github.koyatofu.astr.arch.FakeClock
 import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.core.mode.ModeController
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,8 +21,11 @@ import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,8 +37,8 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 class AndroidSpeechToTextTest {
     private val mode = ModeController(FakeClock()).apply { set(AstrMode.NORMAL) }
     private val gate = MicrophoneGate(mode) { true }
-    private val ears =
-        AndroidSpeechToText(ApplicationProvider.getApplicationContext<Context>(), gate)
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val ears = AndroidSpeechToText(context, gate)
     private val scope = CoroutineScope(Dispatchers.Main)
     private val heard = mutableListOf<Heard>()
 
@@ -39,7 +47,23 @@ class AndroidSpeechToTextTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun listen(): Job = scope.launch { ears.listen().collect { heard += it } }
+    @Before
+    fun setUp() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        // 普通の音声認識のアプリが入っている端末にする
+        val service = ComponentName("ears", "ears.Service")
+        shadowOf(context.packageManager).run {
+            addServiceIfNotPresent(service)
+            addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+        }
+    }
+
+    private fun listen(outside: Boolean = true): Job = scope.launch {
+        ears.listen(outside).collect {
+            heard +=
+                it
+        }
+    }
         .also { idleMainLooper() }
 
     private fun results(text: String) = Bundle().apply {
@@ -79,7 +103,7 @@ class AndroidSpeechToTextTest {
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY to Heard.Silence,
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS to
                 Heard.Failed(HearingProblem.UNAVAILABLE),
-            SpeechRecognizer.ERROR_CLIENT to Heard.Failed(HearingProblem.UNAVAILABLE)
+            SpeechRecognizer.ERROR_AUDIO to Heard.Failed(HearingProblem.UNAVAILABLE)
         )
         for ((error, result) in expected) {
             heard.clear()
@@ -91,25 +115,78 @@ class AndroidSpeechToTextTest {
     }
 
     /**
-     * 番号：TEST-CONV-68
-     * 確かめること：端末の中だけで認識できないとき、1 回だけネットも使って聞き直すこと。
-     * 成功の条件：初めは端末の中だけで頼み、言葉のデータがなければ無言として聞き直し、次はネットも使って頼む。2 回目の失敗は「使えない」になる。
+     * 番号：TEST-CONV-79
+     * 確かめること：声を外に送ってよいと言われるまで、端末の中だけで認識する係しか使わないこと。
+     * 成功の条件：中でできないと分かると、理由が返って次は始めない。よいと言われた後は、普通の係で聞く。
      */
     @Test
-    fun offlineUnavailable_retriesWithNetwork() {
-        listen()
+    fun outsideNotAllowed_neverLeavesDevice() {
+        listen(outside = false)
         assertTrue(offlineOnly())
         recognizer.triggerOnError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
         idleMainLooper()
-        listen()
+        assertEquals(listOf<Heard>(Heard.Failed(HearingProblem.LEAVES_DEVICE)), heard)
+        assertEquals(HearingProblem.LEAVES_DEVICE, ears.problem(outside = false))
+
+        val before = recognizer
+        listen(outside = false)
+        assertSame(before, recognizer)
+        assertEquals(Heard.Failed(HearingProblem.LEAVES_DEVICE), heard.last())
+
+        assertNull(ears.problem(outside = true))
+        listen(outside = true)
+        assertNotSame(before, recognizer)
+        assertFalse(offlineOnly())
+    }
+
+    /**
+     * 番号：TEST-CONV-79
+     * 確かめること：よいと言われていても、まず端末の中だけで試し、だめなときだけ外に送ること。
+     * 成功の条件：1 回目の失敗は無言として聞き直し、2 回目の失敗は「使えない」になる。マイクの不調では外に送らない。
+     */
+    @Test
+    fun outsideAllowed_triesInsideFirst() {
+        listen(outside = true)
+        assertTrue(offlineOnly())
+        recognizer.triggerOnError(SpeechRecognizer.ERROR_AUDIO)
+        idleMainLooper()
+        listen(outside = true)
+        assertTrue(offlineOnly())
+        recognizer.triggerOnError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        idleMainLooper()
+        listen(outside = true)
         assertFalse(offlineOnly())
         recognizer.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
         idleMainLooper()
 
-        assertEquals(
-            listOf(Heard.Silence, Heard.Failed(HearingProblem.UNAVAILABLE)),
-            heard
-        )
+        val unavailable = Heard.Failed(HearingProblem.UNAVAILABLE)
+        assertEquals(listOf(unavailable, Heard.Silence, unavailable), heard)
+    }
+
+    /**
+     * 番号：TEST-CONV-79
+     * 確かめること：日本語のデータが端末にあるかを、話す前に確かめられること。
+     * 成功の条件：入っていれば false、入っていなければ true。返事がなければ、分からないので false。
+     */
+    @Test
+    fun needsOutside_looksForJapanese() {
+        fun ask(answer: () -> Unit): Boolean? {
+            var needs: Boolean? = null
+            scope.launch { needs = ears.needsOutside() }
+            idleMainLooper()
+            answer()
+            idleMainLooper()
+            return needs
+        }
+        fun support(vararg installed: String) = RecognitionSupport.Builder()
+            .setInstalledOnDeviceLanguages(installed.toList())
+            .build()
+        assertEquals(false, ask { recognizer.triggerSupportResult(support("en-US", "ja-JP")) })
+        assertEquals(true, ask { recognizer.triggerSupportResult(support("en-US")) })
+        assertEquals(false, ask { idleMainLooper(5, TimeUnit.SECONDS) })
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(false)
+        assertEquals(HearingProblem.LEAVES_DEVICE, ears.problem(outside = false))
+        assertEquals(true, ask {})
     }
 
     private fun offlineOnly() = recognizer.lastRecognizerIntent
@@ -134,7 +211,7 @@ class AndroidSpeechToTextTest {
         idleMainLooper()
         assertFalse(gate.state.value)
         assertEquals(listOf<Heard>(Heard.Failed(HearingProblem.QUIET)), heard)
-        assertEquals(HearingProblem.QUIET, ears.problem())
+        assertEquals(HearingProblem.QUIET, ears.problem(outside = true))
     }
 
     // endregion

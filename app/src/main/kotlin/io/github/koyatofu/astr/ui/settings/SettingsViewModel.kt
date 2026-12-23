@@ -7,8 +7,11 @@ import io.github.koyatofu.astr.arch.caller.AstrViewModel
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.ApiKey
 import io.github.koyatofu.astr.core.usage.UsageMeter
+import io.github.koyatofu.astr.data.settings.VoiceOutside
 import io.github.koyatofu.astr.feature.profile.ApiKeyStatus
 import io.github.koyatofu.astr.feature.profile.ApiKeyUnusableException
+import io.github.koyatofu.astr.feature.profile.SavedKeyFeature
+import io.github.koyatofu.astr.feature.profile.SavedKeyState
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileState
 import io.github.koyatofu.astr.remote.UserRemote
@@ -19,9 +22,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -38,6 +41,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel @Inject constructor(
     remote: UserRemote,
     private val profile: TwinProfileFeature,
+    savedKey: SavedKeyFeature,
     private val usageMeter: UsageMeter,
     @param:ApplicationScope private val appScope: CoroutineScope
 ) : AstrViewModel<UserRemote>(remote) {
@@ -54,8 +58,8 @@ class SettingsViewModel @Inject constructor(
     private val month = MutableStateFlow(usageMeter.currentMonth())
 
     init {
-        profile.changes.map { it.state }
-            .onEach(::applyProfile)
+        combine(profile.changes, savedKey.changes) { now, key -> now.state to key.state }
+            .onEach { (now, key) -> applyProfile(now, key) }
             .launchIn(viewModelScope)
         month.flatMapLatest(usageMeter::observeMonth)
             .onEach { usage -> _uiState.update { it.copy(usage = usage) } }
@@ -66,19 +70,31 @@ class SettingsViewModel @Inject constructor(
     }
 
     // 機能の状態を画面に写す。数の欄は、読み終えた最初の 1 回と、保存した後だけ書き換える
-    private fun applyProfile(profile: TwinProfileState) {
+    private fun applyProfile(profile: TwinProfileState, key: SavedKeyState) {
+        // 前のキーの結果を、入れ直したキーの結果として出さない
+        val sameKey = profile.apiKeyTail != null && key.tail == profile.apiKeyTail
         _uiState.update { ui ->
             val fill = profile.loaded && !ui.loaded
             ui.copy(
                 loaded = profile.loaded,
                 apiKeyTail = profile.apiKeyTail,
-                apiKeyStatus = profile.apiKeyCheck,
+                apiKeyStatus = if (sameKey && profile.apiKeyCheck == ApiKeyStatus.NotChecked) {
+                    key.status
+                } else {
+                    profile.apiKeyCheck
+                },
+                checkingSavedKey = sameKey && key.checking,
+                voiceOutside = profile.voiceOutside == VoiceOutside.ALLOWED,
                 checking = savingApiKey || profile.checkingApiKey,
                 budgetInput = if (fill) profile.monthlyBudgetYen.toString() else ui.budgetInput,
                 rateInput = if (fill) profile.usdJpyRate.toString() else ui.rateInput
             )
         }
         saved = profile
+    }
+
+    fun onVoiceOutside(allowed: Boolean) = press({ setVoiceOutside(allowed) }) { receipt ->
+        if (receipt !is Receipt.Done) _uiState.update { it.copy(saveFailed = true) }
     }
 
     /** 画面が見えるようになるたびに呼ぶ。開いたまま月が変わったときに数え直す。 */

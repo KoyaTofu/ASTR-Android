@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
@@ -94,15 +96,17 @@ internal fun ApiKeySection(
         if (tail != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("sk-ant-••••$tail", modifier = Modifier.weight(1f))
-                // 「使えます」は、この画面で確かめたときだけ出す。前に保存したものは「保存済み」
-                if (uiState.apiKeyStatus == ApiKeyStatus.Usable) {
-                    Text(
-                        stringResource(R.string.settings_api_key_usable),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    Text(stringResource(R.string.settings_api_key_saved))
-                }
+                SavedKeyStatus(uiState)
+            }
+            val status = uiState.apiKeyStatus
+            if (status is ApiKeyStatus.Unusable && !uiState.checkingSavedKey) {
+                val stopped = status.cause == FailureCause.API_KEY_REJECTED
+                Text(
+                    stringResource(
+                        if (stopped) R.string.settings_api_key_stopped else R.string.key_unchecked
+                    ),
+                    color = MaterialTheme.colorScheme.error
+                )
             }
             if (clearable) {
                 OutlinedButton(onClick = actions.onClearApiKeyClick, enabled = !uiState.checking) {
@@ -113,6 +117,24 @@ internal fun ApiKeySection(
             ApiKeyInput(uiState, actions)
         }
         Links(API_KEY_LINKS)
+    }
+}
+
+/** 「使えます」は、アプリを開いてから確かめたときだけ出す。確かめる前は「保存済み」。 */
+@Composable
+private fun SavedKeyStatus(uiState: SettingsUiState) {
+    when {
+        uiState.checkingSavedKey -> {
+            CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp).size(16.dp))
+            Text(stringResource(R.string.settings_api_key_checking))
+        }
+
+        uiState.apiKeyStatus == ApiKeyStatus.Usable -> Text(
+            stringResource(R.string.settings_api_key_usable),
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        else -> Text(stringResource(R.string.settings_api_key_saved))
     }
 }
 
@@ -159,6 +181,9 @@ private fun ApiKeyInput(uiState: SettingsUiState, actions: SettingsActions) {
         enabled = !uiState.checking,
         modifier = Modifier.fillMaxWidth()
     ) {
+        if (uiState.checking) {
+            CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp).size(16.dp))
+        }
         Text(
             stringResource(
                 if (uiState.checking) {

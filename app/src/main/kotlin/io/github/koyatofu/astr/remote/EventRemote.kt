@@ -5,6 +5,7 @@ import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.arch.remote.Remote
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
+import io.github.koyatofu.astr.feature.profile.SavedKeyFeature
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import java.time.YearMonth
@@ -18,6 +19,7 @@ class EventRemote @Inject constructor(
     private val profile: TwinProfileFeature,
     private val quiet: QuietModeFeature,
     private val alarms: AlarmFeature,
+    private val savedKey: SavedKeyFeature,
     log: CallLog,
     clock: Clock
 ) : Remote(Caller.Event, log, clock) {
@@ -25,6 +27,9 @@ class EventRemote @Inject constructor(
         press("profile.show_budget_notice", "$month $percent%") {
             profile.showBudgetNotice(it, month, percent)
         }
+
+    /** 保存してある API キーが、今も使えるかを確かめる。 */
+    suspend fun checkApiKey(): Receipt<Unit> = press("profile.check_api_key") { savedKey.check(it) }
 
     /** [timetableEdited] は、時間割を直した直後のとき。 */
     suspend fun syncQuietMode(timetableEdited: Boolean = false): Receipt<Unit> =

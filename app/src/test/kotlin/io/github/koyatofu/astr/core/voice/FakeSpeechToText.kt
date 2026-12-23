@@ -18,9 +18,15 @@ class FakeSpeechToText(private val gate: MicrophoneGate) : SpeechToText {
     var opened = 0
         private set
 
-    override fun problem(): HearingProblem? = gate.problem()
+    /** 端末の中だけで声を文字にできるか。 */
+    var worksInside = true
 
-    override fun listen(): Flow<Heard> = gate.guard {
+    override fun problem(outside: Boolean): HearingProblem? = gate.problem()
+        ?: HearingProblem.LEAVES_DEVICE.takeIf { !worksInside && !outside }
+
+    override suspend fun needsOutside(): Boolean = !worksInside
+
+    override fun listen(outside: Boolean): Flow<Heard> = gate.guard {
         sounds = Channel(Channel.UNLIMITED)
         flow { for (heard in sounds) emit(heard) }
             .onStart {

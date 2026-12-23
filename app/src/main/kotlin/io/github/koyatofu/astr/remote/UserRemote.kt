@@ -63,6 +63,9 @@ class UserRemote @Inject constructor(
     suspend fun answerPersonality(answers: PersonalityAnswers): Receipt<Unit> =
         press("profile.answer_personality") { profile.answerPersonality(it, answers) }
 
+    suspend fun setVoiceOutside(allowed: Boolean): Receipt<Unit> =
+        press("profile.set_voice_outside", allowed) { profile.setVoiceOutside(it, allowed) }
+
     suspend fun finishSetup(): Receipt<Unit> =
         press("profile.finish_setup") { profile.finishSetup(it) }
 
