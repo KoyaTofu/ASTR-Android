@@ -322,6 +322,7 @@ private fun ForgetDialog(pending: PendingForget, actions: ConversationActions) {
                     }
                     Text(stringResource(who, item.at.toDay(), item.text))
                 }
+                item { Text(stringResource(R.string.forget_request)) }
             }
         },
         confirmButton = {

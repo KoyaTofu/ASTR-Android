@@ -5,6 +5,7 @@ import io.github.koyatofu.astr.core.ai.ApiKeyCheck
 import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.data.conversation.FailureCause
+import io.github.koyatofu.astr.data.settings.SetupProgress
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
 import io.github.koyatofu.astr.data.usage.UsageRecord
@@ -19,6 +20,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -36,6 +38,11 @@ class EventWatcherTest {
     private val feature = x.profile
     private val events = x.events
     private val user = x.user
+
+    private suspend fun saveKey() {
+        settings.update { it.copy(setup = it.setup.copy(consentedAt = clock.now())) }
+        settings.saveApiKey("sk-ant-1234")
+    }
 
     /** 150 円/ドル、目安額 500 円の初期値で、[yen] 円分の使用量。 */
     private suspend fun spend(yen: Long) {
@@ -66,7 +73,7 @@ class EventWatcherTest {
         runCurrent()
         assertEquals(SavedKeyState(), x.savedKey.state)
 
-        settings.saveApiKey("sk-ant-1234")
+        saveKey()
         x.llm.result = ApiKeyCheck.Invalid(LlmFailure(FailureCause.NO_NETWORK, "切れている"))
         watcher.onScreen()
         runCurrent()
@@ -90,12 +97,34 @@ class EventWatcherTest {
 
     /**
      * 番号：TEST-CONV-77
+     * 確かめること：同意するまで、API キーの確認でも、外に何も送らないこと。
+     * 成功の条件：画面が出ても、直接頼まれても確かめない。同意したら、開き直さなくても確かめる。
+     */
+    @Test
+    fun beforeConsent_doesNotCheckKey() = runTest {
+        saveKey()
+        val agreed = settings.settings.first().setup
+        settings.update { it.copy(setup = SetupProgress()) }
+        val watcher = x.watcher(backgroundScope)
+        watcher.start()
+        watcher.onScreen()
+        runCurrent()
+        assertTrue(events.checkApiKey() is Receipt.Rejected)
+        assertTrue(x.llm.checkedKeys.isEmpty())
+
+        settings.update { it.copy(setup = agreed) }
+        runCurrent()
+        assertEquals(ApiKeyStatus.Usable, x.savedKey.state.status)
+    }
+
+    /**
+     * 番号：TEST-CONV-77
      * 確かめること：API キーの確認が返ってこないとき、10 秒で諦めること。
      * 成功の条件：確かめられなかったことになり、確認中のまま残らない。
      */
     @Test
     fun savedKeyCheck_tooSlow_givesUp() = runTest {
-        settings.saveApiKey("sk-ant-1234")
+        saveKey()
         x.llm.delay = 1.minutes
         assertTrue(events.checkApiKey() is Receipt.Failed)
         val expected = ApiKeyStatus.Unusable(FailureCause.DEADLINE)

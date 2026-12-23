@@ -72,6 +72,10 @@ class TwinAgent @Inject constructor(
     // 最後まで届かなかった返事の中で、もう済ませた操作。次の返事が、同じことを二度しないように伝える
     private val finishedTools = CopyOnWriteArrayList<String>()
 
+    // 最後まで届いた返事の番号。ここまでの発言には、もう答えた
+    @Volatile
+    private var answeredUntil: Long? = null
+
     /** 見張りを始める。アプリが動き出したときに 1 回だけ呼ぶ。 */
     fun start() {
         scope.launch {
@@ -98,9 +102,9 @@ class TwinAgent @Inject constructor(
     // region 返事
 
     private suspend fun answer(reply: WaitingReply, inVoice: Boolean) {
-        var spoke = false
+        val progress = Progress()
         val cause = try {
-            converse(reply, inVoice) { spoke = true }
+            converse(reply, inVoice, progress)
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             FailureCause.BROKEN_RESPONSE
@@ -111,8 +115,10 @@ class TwinAgent @Inject constructor(
         withContext(NonCancellable) {
             if (cause != null) {
                 desk.failReply(reply.id, cause)
-            } else if (desk.finishReply(reply.id) is Receipt.Done && spoke) {
-                finishedTools.clear()
+            } else if (desk.finishReply(reply.id) is Receipt.Done && progress.spoke) {
+                answeredUntil = reply.id
+                // 打ち切った返事では、済ませた操作を伝えていない。次の返事に引き継ぐ
+                if (!progress.overloaded) finishedTools.clear()
                 finishIntroduction()
             }
         }
@@ -132,7 +138,7 @@ class TwinAgent @Inject constructor(
     private suspend fun converse(
         reply: WaitingReply,
         inVoice: Boolean,
-        onSpoke: () -> Unit
+        progress: Progress
     ): FailureCause? {
         val config = settings.settings.first()
         if (config.setup.consentedAt == null) return FailureCause.API_KEY_REJECTED
@@ -148,17 +154,20 @@ class TwinAgent @Inject constructor(
             toolbox.tools,
             toolbox.situation(),
             toolbox.knowledge(),
-            finishedTools.toList()
+            finishedTools.toList(),
+            answeredUntil
         )
         val answered = history.answeredBy(reply)
-        var spoke = false
+        var retried = false
         repeat(MAX_ROUNDS) {
-            val round = askTwice(key, request, mayBeEmpty = spoke) { sentence ->
-                if (sentence.isNotBlank()) {
-                    spoke = true
-                    onSpoke()
-                }
+            val round = ask(key, request, UsagePurpose.CONVERSATION) { sentence ->
+                if (sentence.isNotBlank()) progress.spoke = true
                 desk.addSentence(reply.id, sentence)
+            }
+            if (!retried && round.isWorthRetrying(mayBeEmpty = progress.spoke)) {
+                retried = true
+                delay(RETRY_GAP)
+                return@repeat
             }
             round.failure?.let { return it.cause }
             if (round.calls.isEmpty()) return null
@@ -166,7 +175,9 @@ class TwinAgent @Inject constructor(
             // 操作の間に待たれなくなっていたら、続きは聞かない
             currentCoroutineContext().ensureActive()
             // あいさつが済んでいれば、終えるだけの道具で聞き直さない
-            if (spoke && round.calls.all { it.name == PromptBuilder.END_CONVERSATION_NAME }) {
+            if (progress.spoke &&
+                round.calls.all { it.name == PromptBuilder.END_CONVERSATION_NAME }
+            ) {
                 return null
             }
             request = request.copy(
@@ -177,28 +188,20 @@ class TwinAgent @Inject constructor(
             )
         }
         // 黙って終わると、頼みが済んだのか分からない
-        onSpoke()
+        progress.spoke = true
+        progress.overloaded = true
         desk.addSentence(reply.id, FallbackLines.OVERLOADED)
         return null
     }
 
     /**
-     * 何も届かないまま失敗したら、一度だけ自動でやり直す。利用者が直すまで変わらない失敗は、そのまま返す。
+     * 何も届かないまま失敗したか。1 つの返事で一度だけ、自動でやり直す。利用者が直すまで変わらない失敗は、やり直さない。
      *
      * もう話した後なら（[mayBeEmpty]）、空で終わっても失敗ではない。
      */
-    private suspend fun askTwice(
-        key: ApiKey,
-        request: LlmRequest,
-        mayBeEmpty: Boolean,
-        onSentence: suspend (String) -> Unit
-    ): Round {
-        val first = ask(key, request, UsagePurpose.CONVERSATION, onSentence)
-        val cause = first.failure?.cause
-        val retries = first.isEmpty && if (cause == null) !mayBeEmpty else cause in RETRIED_CAUSES
-        if (!retries) return first
-        delay(RETRY_GAP)
-        return ask(key, request, UsagePurpose.CONVERSATION, onSentence)
+    private fun Round.isWorthRetrying(mayBeEmpty: Boolean): Boolean {
+        val cause = failure?.cause
+        return isEmpty && if (cause == null) !mayBeEmpty else cause in RETRIED_CAUSES
     }
 
     // 後から来た発言ではなく、この返事が答えている発言
@@ -226,6 +229,12 @@ class TwinAgent @Inject constructor(
                 if (toolbox.changes(call)) finishedTools += "${call.name} ${call.input}：$it"
             }
         }
+    }
+
+    /** 1 つの返事の進み具合。[overloaded] は、聞く回数の上限で打ち切ったか。 */
+    private class Progress {
+        var spoke = false
+        var overloaded = false
     }
 
     private class Round(

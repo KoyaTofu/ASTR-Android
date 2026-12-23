@@ -235,6 +235,20 @@ class QuietModeFeatureTest {
     }
 
     /**
+     * 番号：TEST-QUIET-21
+     * 確かめること：時間割を一度読めなかっただけなら、自分で読み直すこと。
+     * 成功の条件：1 回目が失敗しても、渡した時刻で始まり、解除もできる。
+     */
+    @Test
+    fun timetableReadFailsOnce_isRetried() = quietTest {
+        f.timetables.failNextReads = 1
+        assertDone(start("10:00"))
+        assertEquals(at("10:00"), state.until)
+        f.timetables.failNextReads = 1
+        assertDone(release())
+    }
+
+    /**
      * 番号：TEST-QUIET-04
      * 確かめること：時間割が読めないとき、始めるほうは解除するまで閉じ、解除するほうは断ること。
      * 成功の条件：読めないときも、返らないときも、5 秒以内に受付票が返る。

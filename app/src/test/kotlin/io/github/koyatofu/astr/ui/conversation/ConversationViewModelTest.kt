@@ -6,6 +6,7 @@ import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.core.voice.Heard
+import io.github.koyatofu.astr.core.voice.HearingProblem
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.conversation.InputKind
 import io.github.koyatofu.astr.data.conversation.MessageStatus
@@ -99,6 +100,7 @@ class ConversationViewModelTest {
     @Test
     fun keyCheck_isShownThenCleared() = screenTest { x ->
         val llm = x.remotes.llm
+        x.f.saveKey()
         x.f.settings.saveApiKey("sk-ant-1111")
         x.remotes.user.loadProfile()
         llm.delay = 2.seconds
@@ -127,6 +129,35 @@ class ConversationViewModelTest {
         x.remotes.user.saveApiKey(ApiKey("sk-ant-2222"))
         runCurrent()
         assertNull(x.ui.keyLine)
+    }
+
+    /**
+     * 番号：TEST-CONV-80
+     * 確かめること：聞き取り中に端末の中ではできないと分かっても、聞くまで外に送らず、よければ聞き直すこと。
+     * 成功の条件：声の会話が終わって窓が出る。よいと答えると、また聞き始める。設定でだめに戻すと、次は始まらない。
+     */
+    @Test
+    fun voiceOutside_foundWhileListening() = screenTest { x ->
+        x.f.saveKey()
+        x.vm.onStartVoice()
+        runCurrent()
+        assertTrue(x.f.ears.open)
+        x.f.ears.worksInside = false
+        x.f.ears.hear(Heard.Failed(HearingProblem.LEAVES_DEVICE))
+        runCurrent()
+        assertFalse(x.f.ears.open)
+        assertFalse(x.ui.desk.inVoice)
+        assertTrue(x.ui.askingVoice)
+        x.vm.onVoiceAnswer(true)
+        runCurrent()
+        assertTrue(x.f.ears.open)
+
+        x.vm.onEndVoice()
+        x.remotes.user.setVoiceOutside(false)
+        x.vm.onStartVoice()
+        runCurrent()
+        assertFalse(x.f.ears.open)
+        assertEquals(Notice.VOICE_LEAVES_DEVICE, x.ui.desk.notice)
     }
 
     /**
@@ -546,7 +577,12 @@ class ConversationViewModelTest {
         x.events.syncTimers()
         runCurrent()
         assertEquals(listOf(null), x.ui.timers.map { it.remaining })
+        x.remotes.timerParts.saved.failRemoves = true
         x.vm.onStopTimer(x.ui.timers.single().id)
+        runCurrent()
+        assertEquals(TRY_AGAIN, x.ui.problem)
+        x.remotes.timerParts.saved.failRemoves = false
+        x.events.syncTimers()
         runCurrent()
         assertTrue(x.ui.timers.isEmpty())
         assertFalse(x.remotes.timerParts.ringer.state.value)

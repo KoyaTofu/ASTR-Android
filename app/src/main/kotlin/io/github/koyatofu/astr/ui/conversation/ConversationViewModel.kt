@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 
 /**
@@ -156,6 +157,9 @@ class ConversationViewModel @Inject constructor(
             key.state.takeIf { same }?.toLine()
         }
             .distinctUntilChanged()
+            .withIndex()
+            // 画面を作り直しただけなら、もう見せた「使えるよ」は出さない
+            .map { (index, line) -> line.takeUnless { index == 0 && it == KeyLine.USABLE } }
             .transformLatest { line ->
                 emit(line)
                 if (line == KeyLine.USABLE || line == KeyLine.UNCHECKED) {
@@ -237,7 +241,7 @@ class ConversationViewModel @Inject constructor(
         press({ startQuietMode(until) }, ::showProblem)
     }
 
-    fun onStopTimer(id: Long) = press({ stopTimer(id) })
+    fun onStopTimer(id: Long) = press({ stopTimer(id) }, ::showProblem)
 
     fun onReleaseQuiet() = press({ releaseQuietMode(confirmed = false) }) { receipt ->
         if (receipt is Receipt.NeedsConfirmation) {

@@ -143,6 +143,16 @@ class PromptBuilderTest {
             message(11, Speaker.USER, "ありがとう")
         assertFalse("まだ答えていない" in last(answered).text)
         assertFalse("まだ答えていない" in last(emptyList()).text)
+
+        // 答えた返事を忘れて、行がなくなっていても、答え直さない
+        val forgotten = builder.conversationRequest(
+            settings,
+            session(),
+            history,
+            inVoice = false,
+            answeredUntil = 6
+        )
+        assertFalse("まだ答えていない" in forgotten.system.last().text)
     }
 
     /**

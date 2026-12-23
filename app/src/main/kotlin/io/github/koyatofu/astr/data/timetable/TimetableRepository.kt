@@ -8,11 +8,15 @@ import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 
 /** 時間割の予定と例外日。 */
 interface TimetableRepository : Repository {
     /** 予定は始まりの早い順。 */
     val timetable: Flow<Timetable>
+
+    /** 今の時間割を 1 回だけ読む。失敗したら、自分でやり直す。 */
+    suspend fun read(): Result<Timetable> = dataCatching { timetable.first() }
 
     /** [entry] の番号がなければ足し、あれば置き換える。番号がもうなければ失敗する。 */
     suspend fun saveEntry(entry: TimetableEntry): Result<Unit>

@@ -12,12 +12,15 @@ import kotlinx.coroutines.flow.update
 class FakeTimetableRepository : TimetableRepository {
     val saved = MutableStateFlow(Timetable())
     var failReads = false
+
+    /** 残り何回の読み取りを失敗させるか。 */
+    var failNextReads = 0
     var hangReads = false
     var failWrites = false
     private var nextId = 1L
 
     override val timetable: Flow<Timetable> = saved.onStart {
-        if (failReads) throw IOException("読めない")
+        if (failReads || failNextReads-- > 0) throw IOException("読めない")
         if (hangReads) awaitCancellation()
     }
 

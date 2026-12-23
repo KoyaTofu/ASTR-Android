@@ -273,7 +273,7 @@ class MemoryFeatureTest {
     /**
      * 番号：TEST-MEM-17
      * 確かめること：双子が選んだ記憶と議事録の行を見せてから、了承の後に一緒に忘れること。
-     * 成功の条件：決めるまで何も変わらない。決めると、選んだ行、頼んだ発言とその返事が読めなくなる。
+     * 成功の条件：頼んだ発言も見せ、決めるまで何も変わらない。決めると、選んだ行、頼んだ発言とその返事が読めなくなる。
      * 何も選ばない、もうない行、多すぎる数は断る。記憶を消すのに失敗しても、もう一度決めれば続きができる。
      */
     @Test
@@ -297,7 +297,11 @@ class MemoryFeatureTest {
         assertNull(pending)
         ask(setOf(1), listOf(cat))
         assertEquals(
-            listOf(null to "猫の名前はタマ", Speaker.USER to "猫の名前はタマだよ"),
+            listOf(
+                null to "猫の名前はタマ",
+                Speaker.USER to "猫の名前はタマだよ",
+                Speaker.USER to "タマのこと忘れて"
+            ),
             pending?.items?.map { it.speaker to it.text }
         )
         suspend fun visible() = x.conversations.observeMessages(id).first().map { it.text }

@@ -199,7 +199,7 @@ class QuietModeFeature @Inject constructor(
             ?: Result.failure(IllegalStateException("端末の保存先が返らない"))
 
     private suspend fun readTimetable(): Timetable? = withTimeoutOrNull(STORE_LIMIT) {
-        timetables.timetable.map<Timetable, Timetable?> { it }.catch { emit(null) }.first()
+        timetables.read().getOrNull()
     }
 
     private companion object {
