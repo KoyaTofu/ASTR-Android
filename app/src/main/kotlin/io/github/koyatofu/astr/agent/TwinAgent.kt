@@ -206,7 +206,7 @@ class TwinAgent @Inject constructor(
         val index = indexOfLast { it.speaker == Speaker.USER && it.id < reply.id }
         val utterance = getOrNull(index) ?: return null
         val before = take(index).lastOrNull { it.speaker == Speaker.AI }
-        return Answered(utterance.createdAt, before?.status == MessageStatus.OK)
+        return Answered(utterance.createdAt, before?.status == MessageStatus.OK, utterance.id)
     }
 
     // 始めた操作は、返事が待たれなくなっても最後まで行う
@@ -222,8 +222,9 @@ class TwinAgent @Inject constructor(
                 else -> "もう終わっている"
             }
         } else {
-            toolbox.run(call, answered)
-                .also { finishedTools += "${call.name} ${call.input}：$it" }
+            toolbox.run(call, answered).also {
+                if (toolbox.changes(call)) finishedTools += "${call.name} ${call.input}：$it"
+            }
         }
     }
 
@@ -283,7 +284,10 @@ class TwinAgent @Inject constructor(
         if (folding?.isActive == true) return
         folding = scope.launch {
             try {
-                withTimeoutOrNull(SUMMARY_LIMIT) { fold(sessionId) }
+                // 話を忘れて要約を捨てた後は、古い往復がたまっているので、追いつくまで続ける
+                do {
+                    val folded = withTimeoutOrNull(SUMMARY_LIMIT) { fold(sessionId) } == true
+                } while (folded)
             } catch (_: Exception) {
                 // まとめられなくても、そのままの往復を送り続ける。次の往復でやり直す
                 currentCoroutineContext().ensureActive()
@@ -291,17 +295,25 @@ class TwinAgent @Inject constructor(
         }
     }
 
-    private suspend fun fold(sessionId: Long) {
+    /** 古い往復をまとめて保存できたら true。 */
+    private suspend fun fold(sessionId: Long): Boolean {
         val config = settings.settings.first()
-        if (config.setup.consentedAt == null) return
-        val session = conversations.observeSession(sessionId).first() ?: return
+        if (config.setup.consentedAt == null) return false
+        val session = conversations.observeSession(sessionId).first() ?: return false
         val history = conversations.observeMessages(sessionId).first()
-        val plan = prompts.foldPlan(config, session, history) ?: return
-        val key = apiKey() ?: return
+        val plan = prompts.foldPlan(config, session, history) ?: return false
+        val key = apiKey() ?: return false
         val request = prompts.summaryRequest(config, session, plan)
         val round = ask(key, request, UsagePurpose.SUMMARY) {}
-        if (round.failure != null || round.text.isBlank()) return
-        desk.saveSummary(sessionId, round.text.trim(), plan.summarizedMessageId)
+        if (round.failure != null || round.text.isBlank()) return false
+        val saved = desk.saveSummary(
+            sessionId,
+            round.text.trim(),
+            plan.summarizedMessageId,
+            sources = plan.messages.map { it.id },
+            basedOn = session.summarizedMessageId
+        )
+        return saved is Receipt.Done
     }
 
     // endregion

@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.koyatofu.astr.R
 import io.github.koyatofu.astr.data.conversation.Speaker
+import io.github.koyatofu.astr.feature.memory.PendingForget
 import io.github.koyatofu.astr.feature.profile.BudgetNotice
 import io.github.koyatofu.astr.frontdesk.Activity
 import io.github.koyatofu.astr.frontdesk.FrontDeskState
@@ -75,7 +76,10 @@ import io.github.koyatofu.astr.ui.twin.color
 import io.github.koyatofu.astr.ui.twin.shape
 import io.github.koyatofu.astr.ui.withLinks
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 @Composable
 fun ConversationRoute(
@@ -240,17 +244,7 @@ private fun Banners(uiState: ConversationUiState, actions: ConversationActions) 
     val close = stringResource(R.string.conversation_close)
     uiState.quiet?.let { QuietBannerRow(it, actions) }
     if (uiState.needsExactAlarm) ExactAlarmBanner()
-    uiState.pendingForget?.let { pending ->
-        Banner(
-            stringResource(R.string.forget_ask, pending.text),
-            stringResource(R.string.forget_keep),
-            actions.onKeepMemory
-        ) {
-            TextButton(onClick = { actions.onForget(pending.id) }) {
-                Text(stringResource(R.string.forget_confirm))
-            }
-        }
-    }
+    uiState.pendingForget?.let { ForgetDialog(it, actions) }
     uiState.problem?.let {
         Banner(it, close, actions.onDismissProblem)
     }
@@ -267,6 +261,37 @@ private fun Banners(uiState: ConversationUiState, actions: ConversationActions) 
             actions.onDismissBudgetNotice
         )
     }
+}
+
+/** 忘れるものを全部見せて、忘れていいかを聞く。多いときは、窓の中で送って読む。 */
+@Composable
+private fun ForgetDialog(pending: PendingForget, actions: ConversationActions) {
+    AlertDialog(
+        onDismissRequest = actions.onKeepMemory,
+        title = { Text(stringResource(R.string.forget_ask)) },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(pending.items) { item ->
+                    val who = when (item.speaker) {
+                        null -> R.string.forget_memory
+                        Speaker.USER -> R.string.forget_you
+                        Speaker.AI -> R.string.forget_twin
+                    }
+                    Text(stringResource(who, item.at.toDay(), item.text))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { actions.onForget(pending.id) }) {
+                Text(stringResource(R.string.forget_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = actions.onKeepMemory) {
+                Text(stringResource(R.string.forget_keep))
+            }
+        }
+    )
 }
 
 @Composable
@@ -541,6 +566,8 @@ private fun VoiceButtons(desk: FrontDeskState, actions: ConversationActions) {
 }
 
 // endregion
+
+private fun Instant.toDay(): String = DAY.format(toJavaInstant().atZone(ZoneId.systemDefault()))
 
 private val DAY = DateTimeFormatter.ofPattern("M/d")
 

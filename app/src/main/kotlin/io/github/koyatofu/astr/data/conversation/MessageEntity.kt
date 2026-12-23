@@ -27,7 +27,9 @@ internal data class MessageEntity(
     val text: String,
     val status: MessageStatus,
     val failure: FailureCause? = null,
-    @ColumnInfo(name = "has_attachments") val hasAttachments: Boolean = false
+    @ColumnInfo(name = "has_attachments") val hasAttachments: Boolean = false,
+    /** 「忘れて」と頼まれた日時。入っている行は、AI に送らず、画面にも出さない。 */
+    @ColumnInfo(name = "forgotten_at") val forgottenAt: Instant? = null
 ) {
     fun toModel() = Message(
         id = id,

@@ -99,7 +99,10 @@ class AiToolbox @Inject constructor(
         return if (receipt is Receipt.Done) "止めた" else receipt.reason()
     }
 
-    /** AI に毎回伝える、覚えていること。何もなければ null。 */
+    /** 使うと、何かが変わる道具か。読むだけの道具は、同じことを二度しても困らない。 */
+    fun changes(call: LlmEvent.ToolCall): Boolean = call.name !in memory.readingTools
+
+    /** AI に毎回伝える、覚えていることの種類と、いつも要るもの。何もなければ null。 */
     suspend fun knowledge(): String? = memory.knowledge()
 
     /** AI に毎回伝える、今の様子。何もなければ null。残り時間ではなく時刻で書き、毎回変わらないようにする。 */

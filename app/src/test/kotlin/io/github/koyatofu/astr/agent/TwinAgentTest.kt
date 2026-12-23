@@ -14,6 +14,7 @@ import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.NewMessage
 import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.memory.MemoryCategory
+import io.github.koyatofu.astr.data.memory.NewMemory
 import io.github.koyatofu.astr.data.usage.FakeUsageRepository
 import io.github.koyatofu.astr.data.usage.TokenCounts
 import io.github.koyatofu.astr.data.usage.UsagePurpose
@@ -34,8 +35,10 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -87,7 +90,10 @@ class TwinAgentTest {
      */
     @Test
     fun memories_areSent_andFailureDoesNotStopReply() = agentTest { x ->
-        x.remotes.memories.add(MemoryCategory.BASIC, "猫を飼っている", x.f.clock.now())
+        x.remotes.memories.add(
+            NewMemory(MemoryCategory.BASIC, "猫を飼っている", alwaysSent = true),
+            x.f.clock.now()
+        )
         x.llm.replies += says("猫は元気？")
         x.f.desk.send("おはよう")
         runCurrent()
@@ -119,7 +125,13 @@ class TwinAgentTest {
     @Test
     fun confirmForget_usesTheAnsweredUtterance() = agentTest { x ->
         x.remotes.memories.add(MemoryCategory.BASIC, "猫", x.f.clock.now())
-        val forget = LlmEvent.ToolCall("1", "forget", buildJsonObject { put("id", 1) })
+        val forget = LlmEvent.ToolCall(
+            "1",
+            "forget",
+            buildJsonObject {
+                putJsonArray("memory_ids") { add(1) }
+            }
+        )
         val confirm = LlmEvent.ToolCall("2", "confirm_forget", buildJsonObject {})
         // 聞いたのと同じ返事の中で、自分で決めようとする
         x.llm.replies += flowOf(forget, done)

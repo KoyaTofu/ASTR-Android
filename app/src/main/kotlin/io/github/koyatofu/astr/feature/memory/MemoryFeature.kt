@@ -4,14 +4,15 @@ import io.github.koyatofu.astr.arch.feature.ConflictPolicy
 import io.github.koyatofu.astr.arch.feature.Draft
 import io.github.koyatofu.astr.arch.feature.Feature
 import io.github.koyatofu.astr.arch.remote.Call
-import io.github.koyatofu.astr.arch.remote.Caller
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.time.toSessionDate
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
 import io.github.koyatofu.astr.data.conversation.DeletedSession
+import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.memory.Memory
 import io.github.koyatofu.astr.data.memory.MemoryCategory
 import io.github.koyatofu.astr.data.memory.MemoryRepository
+import io.github.koyatofu.astr.data.memory.NewMemory
 import io.github.koyatofu.astr.data.settings.SettingsRepository
 import java.time.ZoneId
 import javax.inject.Inject
@@ -40,58 +41,58 @@ class MemoryFeature @Inject constructor(
     private val clock: Clock,
     private val zone: Provider<ZoneId>
 ) : Feature<MemoryState>(MemoryState(), clock, NoConflict) {
+    private var asked = 0L
 
     /** 覚える（F-025）。 */
-    suspend fun add(call: Call, category: MemoryCategory, text: String): Receipt<Unit> =
-        handle(call) {
-            val body = text.trim()
-            problemOf(body)?.let { return@handle Receipt.Rejected(it) }
-            val all = read()
-            when {
-                all.any { it.text == body } -> Receipt.Rejected(KNOWN)
+    suspend fun add(call: Call, memory: NewMemory): Receipt<Unit> = handle(call) {
+        val body = memory.text.trim()
+        problemOf(body)?.let { return@handle Receipt.Rejected(it) }
+        if (read().any { it.text == body }) return@handle Receipt.Rejected(KNOWN)
+        val added = memory.copy(text = body, title = memory.title.toTitle())
+        stored { memories.add(added, clock.now()) }.getOrThrow()
+        Receipt.Done(Unit)
+    }
 
-                all.size >= MAX_COUNT -> Receipt.Rejected("いっぱい。古いものを消してもらう")
-
-                else -> {
-                    stored { memories.add(category, body, clock.now()) }.getOrThrow()
-                    Receipt.Done(Unit)
-                }
-            }
-        }
+    private fun String?.toTitle() = this?.trim()?.take(TITLE_LENGTH)?.ifEmpty { null }
 
     /**
      * 直す（F-026）。1 つ前の文を残すので、戻せる。確認待ちの記憶を直したら、消すのをやめる。
      *
      * [answeredAt] は、双子が今答えている利用者の発言の日時。利用者が画面で直すときは null。
      * 1 つの発言への返事の中で 2 回直すと、元の文が残らなくなるので断る。
+     * 見出しを渡さずに文を変えたら、合わなくなった見出しを外す。
      */
     suspend fun revise(
         call: Call,
         id: Long,
-        category: MemoryCategory,
-        text: String,
+        change: MemoryChange,
         answeredAt: Instant? = null
     ): Receipt<Unit> = handle(call) {
-        val body = text.trim()
+        val body = change.text.trim()
         problemOf(body)?.let { return@handle Receipt.Rejected(it) }
         val all = read()
         val old = all.find { it.id == id } ?: return@handle Receipt.Rejected(NOT_FOUND)
+        val moved = old.copy(
+            category = change.category,
+            title = change.title.toTitle() ?: old.title.takeIf { old.text == body },
+            alwaysSent = change.alwaysSent ?: old.alwaysSent
+        )
         when {
             !old.readable -> return@handle Receipt.Rejected("読めないので直せない。消すことはできる")
 
-            old.text == body && old.category == category ->
+            old.text == body && old == moved ->
                 return@handle Receipt.Rejected("変わっていない")
 
             all.any { it.id != id && it.text == body } -> return@handle Receipt.Rejected(KNOWN)
 
-            answeredAt != null && old.previousText != null && old.learnedAt >= answeredAt ->
+            answeredAt != null && old.text != body && old.previousText != null &&
+                old.learnedAt >= answeredAt ->
                 return@handle Receipt.Rejected("今の発言への返事で、もう直した")
         }
         val revised = if (old.text == body) {
-            old.copy(category = category)
+            moved
         } else {
-            old.copy(
-                category = category,
+            moved.copy(
                 text = body,
                 previousText = old.text,
                 learnedAt = clock.now()
@@ -102,24 +103,39 @@ class MemoryFeature @Inject constructor(
         Receipt.Done(Unit)
     }
 
-    /** 消す（F-027）。双子（AI）からなら、消さずに確認待ちにする。 */
+    /** 利用者が、画面で消す（F-027）。議事録は変えない。 */
     suspend fun delete(call: Call, id: Long): Receipt<Unit> = handle(call) {
-        val target = read().find { it.id == id } ?: return@handle Receipt.Rejected(NOT_FOUND)
-        if (call.caller != Caller.User) {
-            state = state.copy(pending = PendingForget(id, target.text, clock.now()))
-            publish()
-            return@handle Receipt.NeedsConfirmation("忘れていいか、聞く")
-        }
+        if (read().none { it.id == id }) return@handle Receipt.Rejected(NOT_FOUND)
         stored { memories.remove(id) }.getOrThrow()
         forgetPending(id)
         Receipt.Done(Unit)
     }
 
-    /** 利用者が、画面で消すのを決める（F-028）。[id] は、画面に出している記憶の番号。 */
+    /** 双子（AI）が、記憶と議事録の行を忘れようとする（F-027）。すぐには忘れず、確認待ちにする。 */
+    suspend fun deleteByAi(call: Call, targets: ForgetTargets): Receipt<Unit> = handle(call) {
+        val count = targets.memoryIds.size + targets.messageIds.size
+        when {
+            count == 0 -> return@handle Receipt.Rejected("忘れるものがない")
+            count > MAX_FORGET -> return@handle Receipt.Rejected("多すぎる。$MAX_FORGET 件ずつに分ける")
+        }
+        val known = read().filter { it.id in targets.memoryIds }
+        val rows = stored { conversations.findMessages(targets.messageIds) }.getOrThrow()
+        if (known.size != targets.memoryIds.size) return@handle Receipt.Rejected(NOT_FOUND)
+        if (rows.size != targets.messageIds.size) {
+            return@handle Receipt.Rejected("議事録の行が見つからない")
+        }
+        val items = known.map { ForgetItem(it.text, it.learnedAt) } +
+            rows.map { ForgetItem(it.text, it.createdAt, it.speaker) }
+        state = state.copy(pending = PendingForget(++asked, targets, items, clock.now()))
+        publish()
+        Receipt.NeedsConfirmation("忘れていいか、聞く")
+    }
+
+    /** 利用者が、画面で消すのを決める（F-028）。[id] は、画面に出している確認待ちの番号。 */
     suspend fun confirmDelete(call: Call, id: Long): Receipt<Unit> = handle(call) {
         val pending = state.pending ?: return@handle Receipt.Rejected(NOTHING)
         when {
-            pending.id != id -> Receipt.Rejected("確認している記憶が変わった")
+            pending.id != id -> Receipt.Rejected("確認しているものが変わった")
             pending.isExpired(clock.now()) -> expire()
             else -> remove(pending)
         }
@@ -164,10 +180,17 @@ class MemoryFeature @Inject constructor(
 
     // 消せなかったときは、確認待ちを残す
     private suspend fun Draft<MemoryState>.remove(pending: PendingForget): Receipt<Unit> {
-        val found = read().any { it.id == pending.id }
-        if (found) stored { memories.remove(pending.id) }.getOrThrow()
+        val (memoryIds, messageIds, askedIn) = pending.targets
+        val left = read().map { it.id }.filter { it in memoryIds }
+        if (left.isEmpty() && messageIds.isEmpty()) {
+            state = state.copy(pending = null)
+            return drop(NOT_FOUND)
+        }
+        // 途中で失敗しても、もう一度決めれば残りを続けられる
+        stored { conversations.forgetMessages(messageIds, askedIn) }.getOrThrow()
+        left.forEach { id -> stored { memories.remove(id) }.getOrThrow() }
         state = state.copy(pending = null)
-        return if (found) Receipt.Done(Unit) else drop(NOT_FOUND)
+        return Receipt.Done(Unit)
     }
 
     private fun Draft<MemoryState>.expire(): Receipt<Unit> {
@@ -182,7 +205,11 @@ class MemoryFeature @Inject constructor(
     }
 
     private fun Draft<MemoryState>.forgetPending(id: Long) {
-        if (state.pending?.id == id) state = state.copy(pending = null)
+        if (state.pending?.targets?.memoryIds?.contains(id) ==
+            true
+        ) {
+            state = state.copy(pending = null)
+        }
     }
 
     private fun problemOf(text: String): String? = when {
@@ -199,7 +226,10 @@ class MemoryFeature @Inject constructor(
 
     companion object {
         const val MAX_LENGTH = 200
-        const val MAX_COUNT = 100
+        const val TITLE_LENGTH = 30
+
+        /** 一度に忘れられる数。確認の窓で読み切れるようにする。 */
+        const val MAX_FORGET = 30
         private const val NOT_FOUND = "記憶が見つからない"
         private const val KNOWN = "もう覚えている"
         private const val NOTHING = "消すものがない"
@@ -215,8 +245,31 @@ class MemoryFeature @Inject constructor(
 /** 記憶の機能の状態。 */
 data class MemoryState(val pending: PendingForget? = null)
 
-/** 消していいかを、利用者に聞いている途中の記憶。 */
-data class PendingForget(val id: Long, val text: String, val askedAt: Instant) {
+/** 直した後の中身。[title] と [alwaysSent] は、変えないなら null。 */
+data class MemoryChange(
+    val category: MemoryCategory,
+    val text: String,
+    val title: String? = null,
+    val alwaysSent: Boolean? = null
+)
+
+/** 忘れるもの。[askedIn] は「忘れて」と頼んだ発言の番号で、その発言と返事も一緒に忘れる。 */
+data class ForgetTargets(
+    val memoryIds: Set<Long>,
+    val messageIds: List<Long> = emptyList(),
+    val askedIn: Long? = null
+)
+
+/** 忘れていいかを聞くときに見せる 1 件。[speaker] が null なら、覚えていること。 */
+data class ForgetItem(val text: String, val at: Instant, val speaker: Speaker? = null)
+
+/** 忘れていいかを、利用者に聞いている途中のもの。[id] は、聞くたびに変わる。 */
+data class PendingForget(
+    val id: Long,
+    val targets: ForgetTargets,
+    val items: List<ForgetItem>,
+    val askedAt: Instant
+) {
     fun isExpired(at: Instant): Boolean = at - askedAt > LIMIT
 
     companion object {

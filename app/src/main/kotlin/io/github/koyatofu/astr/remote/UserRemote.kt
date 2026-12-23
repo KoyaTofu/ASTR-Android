@@ -11,6 +11,7 @@ import io.github.koyatofu.astr.data.settings.TwinColor
 import io.github.koyatofu.astr.data.settings.TwinShape
 import io.github.koyatofu.astr.data.timetable.TimetableEntry
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
+import io.github.koyatofu.astr.feature.memory.MemoryChange
 import io.github.koyatofu.astr.feature.memory.MemoryFeature
 import io.github.koyatofu.astr.feature.profile.SpeechChange
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
@@ -90,12 +91,14 @@ class UserRemote @Inject constructor(
 
     /** 文は利用者のことなので、呼び出しの記録には残さない。 */
     suspend fun reviseMemory(id: Long, category: MemoryCategory, text: String): Receipt<Unit> =
-        press("memory.revise", id to category) { memory.revise(it, id, category, text) }
+        press("memory.revise", id to category) {
+            memory.revise(it, id, MemoryChange(category, text))
+        }
 
     suspend fun deleteMemory(id: Long): Receipt<Unit> =
         press("memory.delete", id) { memory.delete(it, id) }
 
-    /** [id] は、画面に出している確認待ちの記憶の番号。 */
+    /** [id] は、画面に出している確認待ちの番号。 */
     suspend fun confirmDeleteMemory(id: Long): Receipt<Unit> =
         press("memory.confirm_delete", id) { memory.confirmDelete(it, id) }
 
