@@ -128,17 +128,15 @@ class TwinFrontDesk @Inject constructor(
         if (config.setup.awaitsIntroduction && !inVoice) greet(session) else Receipt.Done(Unit)
     }
 
-    // 前から使っている人には、あいさつしない
+    // 前から使っている人には、あいさつしない。失敗したあいさつも、ふだんの会話と同じく「もう一度送る」で聞き直す
     private suspend fun greet(session: Long): Receipt<Unit> {
-        val talked = stored { conversations.hasTalked() }.getOrElse { return storageFailed(it) }
-        if (talked) return Receipt.Done(Unit)
+        val begun = stored { conversations.hasMessages() }.getOrElse { return storageFailed(it) }
+        if (begun) return Receipt.Done(Unit)
         notice = null
         if (!hasApiKey()) {
             notice = Notice.NO_API_KEY
             return Receipt.Done(Unit)
         }
-        // つながっていなければ、次に開いたときに試す
-        if (!network.isOnline.value) return Receipt.Done(Unit)
         inVoice = hearingProblem() == null
         leaveAfterReply = false
         return waitForReply(session)
@@ -340,7 +338,8 @@ class TwinFrontDesk @Inject constructor(
         val finished = if (reply.text.isBlank()) {
             FinishedReply(FallbackLines.lineFor(cause), MessageStatus.FAILED, cause)
         } else {
-            FinishedReply(reply.text + FallbackLines.CUT_MARK, MessageStatus.CUT)
+            // 進行役が、まだ答え終えていない話だと分かるように、原因も残す
+            FinishedReply(reply.text + FallbackLines.CUT_MARK, MessageStatus.CUT, cause)
         }
         close(reply, finished)
     }

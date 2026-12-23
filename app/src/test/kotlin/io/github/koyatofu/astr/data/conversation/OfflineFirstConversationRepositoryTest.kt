@@ -381,27 +381,22 @@ class OfflineFirstConversationRepositoryTest {
 
     // endregion
 
-    // region 話したことがあるか
+    // region 会話が始まっているか
 
     /**
      * 番号：TEST-TWIN-08
-     * 確かめること：利用者の発言か、届いた返事があるときだけ、話したことがあるとみなすこと。
-     * 成功の条件：何もない、返事待ち、失敗した返事だけなら false。途中まで届いた返事か、発言があれば true。
+     * 確かめること：発言か返事の行が 1 つでもあれば、もう会話が始まっているとみなすこと。
+     * 成功の条件：何もなければ false。失敗した返事だけでも true。
      */
     @Test
-    fun hasTalked_needsUtteranceOrDeliveredReply() = runTest {
-        suspend fun reply(status: MessageStatus) {
-            val session = repository.currentSession(today).getOrThrow().id
-            repository.addMessage(
-                NewMessage(session, clock.now(), Speaker.AI, InputKind.TEXT, "文", status)
-            ).getOrThrow()
-        }
-        assertEquals(false, repository.hasTalked().getOrThrow())
-        reply(MessageStatus.PENDING)
-        reply(MessageStatus.FAILED)
-        assertEquals(false, repository.hasTalked().getOrThrow())
-        reply(MessageStatus.CUT)
-        assertEquals(true, repository.hasTalked().getOrThrow())
+    fun hasMessages_countsFailedReply() = runTest {
+        val session = repository.currentSession(today).getOrThrow().id
+        assertEquals(false, repository.hasMessages().getOrThrow())
+        val failed = MessageStatus.FAILED
+        repository.addMessage(
+            NewMessage(session, clock.now(), Speaker.AI, InputKind.TEXT, "文", failed)
+        ).getOrThrow()
+        assertEquals(true, repository.hasMessages().getOrThrow())
     }
 
     // endregion

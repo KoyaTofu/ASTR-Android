@@ -139,24 +139,27 @@ class FirstDayTest {
 
     /**
      * 番号：TEST-TWIN-08
-     * 確かめること：失敗と空の返事では済んだことにせず、次に開いたときにやり直すこと。
-     * 成功の条件：どちらの後も日時が空のままで、開き直すともう一度頼み、届いたら日時が入る。
+     * 確かめること：あいさつの失敗を、ふだんの会話と同じに扱うこと。
+     * 成功の条件：自動で 1 回やり直し、だめなら「もう一回やって」と残る。開き直しても頼まず、「もう一度送る」で聞き直せる。
      */
     @Test
-    fun greeting_failedOrEmpty_isRetriedOnNextOpen() = firstDay { x ->
+    fun greeting_failed_isTreatedAsOrdinaryReply() = firstDay { x ->
         x.f.micGranted = false
-        listOf(flowOf(broken), flowOf<LlmEvent>(done)).forEach {
-            x.llm.replies += it
-            x.f.desk.open()
-            runCurrent()
-            assertEquals(MessageStatus.FAILED, x.f.rows.last().status)
-            assertNull(x.introducedAt)
-        }
-        x.llm.replies += says("はじめまして。")
+        repeat(2) { x.llm.replies += flowOf(broken) }
+        x.f.desk.open()
+        advanceTimeBy(1.seconds)
+        assertEquals(2, x.llm.requests.size)
+        assertEquals(MessageStatus.FAILED, x.f.rows.single().status)
+        assertEquals("ごめん、失敗した。もう一回やって", x.f.rows.single().text)
         x.f.desk.open()
         runCurrent()
-        assertEquals(3, x.f.rows.size)
-        assertNotNull(x.introducedAt)
+        assertEquals(1, x.f.rows.size)
+
+        x.llm.replies += says("はじめまして。")
+        x.f.desk.retryLast()
+        runCurrent()
+        assertEquals("はじめまして。", x.f.rows.last().text)
+        assertTrue("はじめての会話" in x.llm.requests.last().system.last().text)
     }
 
     /**
@@ -182,11 +185,11 @@ class FirstDayTest {
 
     /**
      * 番号：TEST-TWIN-08
-     * 確かめること：API キーかネットがなければ頼まず、そろった後に開くとあいさつすること。
-     * 成功の条件：API キーがなければ案内が出て、ネットがなければ何も出ない。どちらも行が増えない。
+     * 確かめること：API キーがなければ頼まず、入れた後に開くとあいさつすること。ネットがなければ、ふだんと同じ予備の文になること。
+     * 成功の条件：API キーがなければ案内が出て、行が増えない。ネットがなければ、つながっていないという文が残る。
      */
     @Test
-    fun open_withoutKeyOrNetwork_waitsForNextOpen() = firstDay { x ->
+    fun open_withoutKeyOrNetwork() = firstDay { x ->
         x.f.settings.clearApiKey()
         x.f.desk.open()
         runCurrent()
@@ -197,14 +200,8 @@ class FirstDayTest {
         x.f.network.isOnline.value = false
         x.f.desk.open()
         runCurrent()
-        assertNull(x.f.state.notice)
-        assertTrue(x.f.rows.isEmpty())
-
-        x.f.network.isOnline.value = true
-        x.llm.replies += says("はじめまして。")
-        x.f.desk.open()
-        runCurrent()
-        assertEquals("はじめまして。", x.f.rows.single().text)
+        assertEquals(FailureCause.NO_NETWORK, x.f.rows.single().failure)
+        assertTrue(x.llm.requests.isEmpty())
     }
 
     /**
@@ -317,7 +314,7 @@ class FirstDayTest {
     /**
      * 番号：TEST-TWIN-09
      * 確かめること：双子の設定が AI への頼みに入り、性格の土台がなければ答えの文が入ること。
-     * 成功の条件：設定の塊にキャッシュの印が付き、決めていないものは出ない。何も決めていなければ塊がない。
+     * 成功の条件：設定の塊にキャッシュの印が付き、決めていないものは出ない。名前を決めていなければ、アスターと名乗る。
      */
     @Test
     fun twinSettings_areSent() = firstDay { x ->
@@ -325,7 +322,7 @@ class FirstDayTest {
         x.llm.replies += says("はじめまして。")
         x.f.desk.open()
         runCurrent()
-        assertFalse(x.llm.requests.single().system.any { "双子の設定。" in it.text })
+        assertTrue("あなたの名前：アスター" in x.llm.requests.single().system[1].text)
 
         x.f.settings.clearApiKey()
         x.setTwin(TwinProfile(name = "ルナ", politeness = Politeness.CASUAL, answers = answers))

@@ -24,7 +24,6 @@ import kotlin.time.Instant
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -133,7 +132,7 @@ class QuietModeFeature @Inject constructor(
         // もう通常だったなら、保存に失敗しても通常のままにする
         val alreadyNormal = state.mode == AstrMode.NORMAL
         if (next.on) show(next, quietEnd, nextStart)
-        val written = withTimeoutOrNull(STORE_LIMIT) { saveWithRetry(next) }
+        val written = withTimeoutOrNull(STORE_LIMIT) { saved.save(next) }
             ?: Result.failure(IllegalStateException("端末の保存先が返らない"))
         if (!next.on && (written.isSuccess || alreadyNormal)) {
             status = next
@@ -145,17 +144,6 @@ class QuietModeFeature @Inject constructor(
         if (!next.on && written.isFailure) keepQuiet()
         waker.wakeQuietAt(state.nextCheck(nextStart))
         return written.fold({ Receipt.Done(Unit) }, { Receipt.Failed(it) })
-    }
-
-    // 一度の失敗では、利用者にやり直しを頼まない
-    private suspend fun saveWithRetry(next: QuietStatus): Result<Unit> {
-        var written = saved.save(next)
-        repeat(SAVE_RETRIES) {
-            if (written.isSuccess) return written
-            delay(RETRY_GAP)
-            written = saved.save(next)
-        }
-        return written
     }
 
     // 途中で解除した聞かない時間は飛ばす。その後に続く予定が足されていれば、終わりの時刻から始まる
@@ -218,8 +206,6 @@ class QuietModeFeature @Inject constructor(
         /** 読むのと書くのを合わせて、機能の 5 秒に収まるようにする。 */
         val STORE_LIMIT = 2.seconds
         val KEEP_LIMIT = 500.milliseconds
-        const val SAVE_RETRIES = 2
-        val RETRY_GAP = 200.milliseconds
 
         /** 時計の細かい合わせ直しは、戻されたとみなさない。 */
         val CLOCK_SLACK = 1.minutes

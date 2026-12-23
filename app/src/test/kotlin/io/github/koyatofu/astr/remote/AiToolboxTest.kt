@@ -147,7 +147,8 @@ class AiToolboxTest {
     fun changeSpeech_changesOnlySpeech() = runTest {
         val x = RemoteFixture()
         val input = """{"politeness": "CASUAL", "dialect": "関西弁", "call_me": null}"""
-        assertTrue("この返事から" in x.use("change_speech", input))
+        val changed = x.use("change_speech", input)
+        assertTrue(changed, "この返事から" in changed && "これからは" in changed)
         assertEquals(
             TwinProfile(politeness = Politeness.CASUAL, dialect = "関西弁"),
             x.settings.settings.value.twin
