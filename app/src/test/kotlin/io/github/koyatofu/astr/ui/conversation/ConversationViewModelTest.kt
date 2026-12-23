@@ -1,6 +1,9 @@
 package io.github.koyatofu.astr.ui.conversation
 
+import io.github.koyatofu.astr.core.ai.ApiKey
+import io.github.koyatofu.astr.core.ai.ApiKeyCheck
 import io.github.koyatofu.astr.core.ai.LlmEvent
+import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.core.mode.AstrMode
 import io.github.koyatofu.astr.core.voice.Heard
 import io.github.koyatofu.astr.data.conversation.FailureCause
@@ -25,6 +28,7 @@ import kotlin.time.toJavaInstant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -63,6 +67,7 @@ class ConversationViewModelTest {
             remotes.user,
             remotes.profile,
             remotes.quiet,
+            remotes.savedKey,
             remotes.alarms,
             remotes.memory,
             f.gate,
@@ -82,6 +87,84 @@ class ConversationViewModelTest {
         runCurrent()
         body(fixture)
     }
+
+    // region API キーの確認と、声を外に出す確認
+
+    /**
+     * 番号：TEST-CONV-78
+     * 確かめること：開いたときの API キーの確認が、会話の画面に出て、片付くこと。
+     * 成功の条件：確かめている間、使える、確かめられない、使えないが分かれる。使えないときだけ、閉じるまで残る。
+     * 入れ直したキーには、前のキーの結果を出さない。
+     */
+    @Test
+    fun keyCheck_isShownThenCleared() = screenTest { x ->
+        val llm = x.remotes.llm
+        x.f.settings.saveApiKey("sk-ant-1111")
+        x.remotes.user.loadProfile()
+        llm.delay = 2.seconds
+        val check = launch { x.events.checkApiKey() }
+        runCurrent()
+        assertEquals(KeyLine.CHECKING, x.ui.keyLine)
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        check.join()
+        assertEquals(KeyLine.USABLE, x.ui.keyLine)
+        advanceTimeBy(5.seconds)
+        assertNull(x.ui.keyLine)
+
+        llm.delay = 0.seconds
+        llm.result = ApiKeyCheck.Invalid(LlmFailure(FailureCause.NO_NETWORK, "切れている"))
+        x.events.checkApiKey()
+        runCurrent()
+        assertEquals(KeyLine.UNCHECKED, x.ui.keyLine)
+        llm.result = ApiKeyCheck.Invalid(LlmFailure(FailureCause.API_KEY_REJECTED, "401"))
+        x.events.checkApiKey()
+        advanceTimeBy(1.minutes)
+        assertEquals(KeyLine.REJECTED, x.ui.keyLine)
+
+        llm.result = ApiKeyCheck.Valid
+        x.remotes.user.clearApiKey()
+        x.remotes.user.saveApiKey(ApiKey("sk-ant-2222"))
+        runCurrent()
+        assertNull(x.ui.keyLine)
+    }
+
+    /**
+     * 番号：TEST-CONV-80
+     * 確かめること：声を端末の外に送る前に 1 回だけ聞き、断られたら文字だけにすること。
+     * 成功の条件：答えるまでマイクは開かない。断ると次は窓でなく案内が出て、選び直せる。よければ話し始め、もう聞かない。
+     */
+    @Test
+    fun voiceOutside_isAskedOnce() = screenTest { x ->
+        x.f.saveKey()
+        x.f.ears.worksInside = false
+        x.vm.onStartVoice()
+        runCurrent()
+        assertTrue(x.ui.askingVoice)
+        assertEquals(0, x.f.ears.opened)
+        x.vm.onVoiceAnswer(false)
+        runCurrent()
+        assertFalse(x.ui.askingVoice)
+        assertNull(x.ui.desk.notice)
+
+        x.vm.onStartVoice()
+        runCurrent()
+        assertFalse(x.ui.askingVoice)
+        assertEquals(Notice.VOICE_LEAVES_DEVICE, x.ui.desk.notice)
+        assertEquals(0, x.f.ears.opened)
+        x.vm.onAskVoice()
+        assertTrue(x.ui.askingVoice)
+        x.vm.onVoiceAnswer(true)
+        runCurrent()
+        assertTrue(x.f.ears.open)
+        x.vm.onEndVoice()
+        x.vm.onStartVoice()
+        runCurrent()
+        assertFalse(x.ui.askingVoice)
+        assertTrue(x.f.ears.open)
+    }
+
+    // endregion
 
     // region 忘れる確認
 

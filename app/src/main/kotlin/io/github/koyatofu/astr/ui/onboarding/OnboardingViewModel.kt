@@ -4,7 +4,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.koyatofu.astr.arch.caller.AstrViewModel
 import io.github.koyatofu.astr.arch.remote.Receipt
+import io.github.koyatofu.astr.core.voice.SpeechToText
 import io.github.koyatofu.astr.data.settings.SettingsRepository
+import io.github.koyatofu.astr.data.settings.VoiceOutside
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.remote.UserRemote
 import io.github.koyatofu.astr.ui.problem
@@ -31,6 +33,8 @@ data class OnboardingUiState(
     val busy: Boolean = false,
     /** 断られたか失敗した理由。 */
     val problem: String? = null,
+    /** 声を端末の外に送ってよいかを聞いている。 */
+    val askingVoice: Boolean = false,
     /** 終わったので、会話の画面へ進む。 */
     val finished: Boolean = false
 )
@@ -39,7 +43,8 @@ data class OnboardingUiState(
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     remote: UserRemote,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val ears: SpeechToText
 ) : AstrViewModel<UserRemote>(remote) {
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
@@ -71,6 +76,23 @@ class OnboardingViewModel @Inject constructor(
      */
     fun onNext(from: OnboardingStep) {
         if (_uiState.value.step == from) move(1)
+    }
+
+    /** 権限の返事が届いた。端末の中だけで声を文字にできないなら、外に送ってよいかを先に聞く。 */
+    fun onPermissionsAnswered() {
+        if (_uiState.value.busy) return
+        _uiState.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            val answered = settings.settings.first().voiceOutside != VoiceOutside.NOT_ASKED
+            val ask = !answered && ears.needsOutside()
+            _uiState.update { it.copy(busy = false, askingVoice = ask) }
+            if (!ask) onNext(OnboardingStep.PERMISSIONS)
+        }
+    }
+
+    fun onVoiceAnswer(allowed: Boolean) {
+        _uiState.update { it.copy(askingVoice = false) }
+        submit { remote.setVoiceOutside(allowed).problem() }
     }
 
     fun onBack() = move(-1)

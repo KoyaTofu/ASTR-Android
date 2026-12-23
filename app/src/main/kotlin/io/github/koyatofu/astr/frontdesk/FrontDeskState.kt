@@ -35,6 +35,9 @@ enum class Notice {
     MIC_PERMISSION,
     QUIET,
     MIC_UNAVAILABLE,
+
+    /** 声を端末の外に送ってよいと、言われていない。 */
+    VOICE_LEAVES_DEVICE,
     VOICE_OUTPUT_FAILED,
     API_KEY_REJECTED,
     NO_CREDIT,
@@ -45,6 +48,7 @@ enum class Notice {
         fun of(problem: HearingProblem): Notice = when (problem) {
             HearingProblem.PERMISSION -> MIC_PERMISSION
             HearingProblem.QUIET -> QUIET
+            HearingProblem.LEAVES_DEVICE -> VOICE_LEAVES_DEVICE
             HearingProblem.UNAVAILABLE -> MIC_UNAVAILABLE
         }
 

@@ -5,9 +5,7 @@ import io.github.koyatofu.astr.arch.feature.Feature
 import io.github.koyatofu.astr.arch.remote.Call
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.ApiKey
-import io.github.koyatofu.astr.core.ai.ApiKeyCheck
 import io.github.koyatofu.astr.core.ai.LlmClient
-import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.settings.AstrSettings
 import io.github.koyatofu.astr.data.settings.PersonalityAnswers
@@ -16,6 +14,7 @@ import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.data.settings.TwinColor
 import io.github.koyatofu.astr.data.settings.TwinProfile
 import io.github.koyatofu.astr.data.settings.TwinShape
+import io.github.koyatofu.astr.data.settings.VoiceOutside
 import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,7 +23,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 双子の設定の機能（F-001〜F-014）。
@@ -53,7 +51,8 @@ class TwinProfileFeature @Inject constructor(
             apiKeyTail = apiKey?.let(::tailOf),
             apiKeyCheck = ApiKeyStatus.NotChecked,
             monthlyBudgetYen = current.monthlyBudgetYen,
-            usdJpyRate = current.usdJpyRate
+            usdJpyRate = current.usdJpyRate,
+            voiceOutside = current.voiceOutside
         )
         Receipt.Done(Unit)
     }
@@ -81,7 +80,7 @@ class TwinProfileFeature @Inject constructor(
                 apiKeyCheck = ApiKeyStatus.NotChecked
             )
             publish()
-            val failure = check(trimmed)
+            val failure = llm.problemOf(trimmed, settings.settings.first().model)
             if (failure != null) {
                 state = state.copy(apiKeyCheck = ApiKeyStatus.Unusable(failure.cause))
                 return@handle Receipt.Failed(ApiKeyUnusableException(failure.cause))
@@ -93,17 +92,6 @@ class TwinProfileFeature @Inject constructor(
             // 時間切れや例外でも、確認中のまま残さない
             state = state.copy(checkingApiKey = false)
             publish()
-        }
-    }
-
-    // 使えれば null、使えないか確かめられなければその理由
-    private suspend fun check(apiKey: String): LlmFailure? {
-        val model = settings.settings.first().model
-        val result = withTimeoutOrNull(CHECK_DEADLINE) { llm.checkApiKey(ApiKey(apiKey), model) }
-        return when (result) {
-            ApiKeyCheck.Valid -> null
-            is ApiKeyCheck.Invalid -> result.failure
-            null -> LlmFailure(FailureCause.DEADLINE, "確認が $CHECK_DEADLINE で終わらない")
         }
     }
 
@@ -158,6 +146,14 @@ class TwinProfileFeature @Inject constructor(
             .getOrElse { return@handle Receipt.Failed(it) }
         state = state.copy(usdJpyRate = rate)
         Receipt.Done(Unit)
+    }
+
+    /** 声を端末の外に送ってよいかを決める（F-032）。 */
+    suspend fun setVoiceOutside(call: Call, allowed: Boolean): Receipt<Unit> = handle(call) {
+        val choice = if (allowed) VoiceOutside.ALLOWED else VoiceOutside.DENIED
+        save { it.copy(voiceOutside = choice) }.also {
+            state = state.copy(voiceOutside = choice)
+        }
     }
 
     // region 双子のプロフィールと、はじめての設定
@@ -281,8 +277,6 @@ class TwinProfileFeature @Inject constructor(
     }
 
     companion object {
-        /** API キーの確認を待つ時間。過ぎたら「つながらない」として扱う。 */
-        val CHECK_DEADLINE: Duration = 10.seconds
 
         const val MAX_BUDGET_YEN = 1_000_000
         const val MAX_USD_JPY_RATE = 10_000
@@ -307,7 +301,7 @@ class TwinProfileFeature @Inject constructor(
         /** 画面に出す末尾の文字数。 */
         private const val TAIL_LENGTH = 4
 
-        private fun tailOf(apiKey: String): String = apiKey.takeLast(TAIL_LENGTH)
+        internal fun tailOf(apiKey: String): String = apiKey.takeLast(TAIL_LENGTH)
     }
 }
 
@@ -330,6 +324,7 @@ data class TwinProfileState(
     val apiKeyCheck: ApiKeyStatus = ApiKeyStatus.NotChecked,
     val monthlyBudgetYen: Int = AstrSettings().monthlyBudgetYen,
     val usdJpyRate: Int = AstrSettings().usdJpyRate,
+    val voiceOutside: VoiceOutside = VoiceOutside.NOT_ASKED,
     /** 出している目安額の知らせ。 */
     val budgetNotice: BudgetNotice? = null
 )

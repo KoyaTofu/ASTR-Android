@@ -4,15 +4,19 @@ import kotlinx.coroutines.flow.Flow
 
 /** 声を文字にする部品（C2-1、C2-3）。マイクは必ず [MicrophoneGate] を通して開ける。 */
 interface SpeechToText {
-    /** 今聞けないなら、その理由。聞けるなら null。 */
-    fun problem(): HearingProblem?
+    /** 今聞けないなら、その理由。聞けるなら null。[outside] は、声を端末の外に送ってよいか。 */
+    fun problem(outside: Boolean): HearingProblem?
+
+    /** 端末の中だけでは日本語を文字にできないと、分かっているか。分からなければ false。 */
+    suspend fun needsOutside(): Boolean
 
     /**
      * 1 回分を聞く。[Heard.Partial] の後、残りのどれか 1 つで終わる。
      *
      * 集めるのをやめると、マイクを閉じる。声は残さず、文字だけを流す。
+     * [outside] が false なら、声を端末の外に送らない。
      */
-    fun listen(): Flow<Heard>
+    fun listen(outside: Boolean): Flow<Heard>
 }
 
 /** 聞けない理由。 */
@@ -22,6 +26,9 @@ enum class HearingProblem {
 
     /** 聞かないモード中、またはモードが分からない。 */
     QUIET,
+
+    /** 端末の中だけでは文字にできず、声を外に送ってよいと言われていない。 */
+    LEAVES_DEVICE,
 
     /** 音声認識が使えない、ほかのアプリがマイクを使っている。 */
     UNAVAILABLE

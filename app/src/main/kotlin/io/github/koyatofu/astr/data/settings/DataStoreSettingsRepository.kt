@@ -108,7 +108,9 @@ internal class DataStoreSettingsRepository @Inject constructor(
                 consentedAt = instant(Keys.CONSENTED_AT),
                 doneAt = instant(Keys.SETUP_DONE_AT),
                 introducedAt = instant(Keys.INTRODUCED_AT)
-            )
+            ),
+            voiceOutside =
+                VoiceOutside.entries.find { it.name == this[Keys.VOICE_OUTSIDE] } ?: d.voiceOutside
         )
     }
 
@@ -160,6 +162,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
         setOrRemove(Keys.CONSENTED_AT, s.setup.consentedAt?.toEpochMilliseconds())
         setOrRemove(Keys.SETUP_DONE_AT, s.setup.doneAt?.toEpochMilliseconds())
         setOrRemove(Keys.INTRODUCED_AT, s.setup.introducedAt?.toEpochMilliseconds())
+        this[Keys.VOICE_OUTSIDE] = s.voiceOutside.name
     }
 
     private fun MutablePreferences.write(twin: TwinProfile) {
@@ -216,5 +219,6 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val CONSENTED_AT = longPreferencesKey("consented_at")
         val SETUP_DONE_AT = longPreferencesKey("setup_done_at")
         val INTRODUCED_AT = longPreferencesKey("introduced_at")
+        val VOICE_OUTSIDE = stringPreferencesKey("voice_outside")
     }
 }

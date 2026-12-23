@@ -21,6 +21,7 @@ import io.github.koyatofu.astr.data.conversation.NewMessage
 import io.github.koyatofu.astr.data.conversation.Speaker
 import io.github.koyatofu.astr.data.settings.AstrSettings
 import io.github.koyatofu.astr.data.settings.SettingsRepository
+import io.github.koyatofu.astr.data.settings.VoiceOutside
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -381,8 +382,11 @@ class TwinFrontDesk @Inject constructor(
 
     // region 聞く（lock の中で呼ぶ）
 
-    private fun hearingProblem(): HearingProblem? =
-        if (mode.current() != AstrMode.NORMAL) HearingProblem.QUIET else ears.problem()
+    private suspend fun hearingProblem(): HearingProblem? =
+        if (mode.current() != AstrMode.NORMAL) HearingProblem.QUIET else ears.problem(outside())
+
+    /** 声を端末の外に送ってよいか。聞くたびに確かめる。 */
+    private suspend fun outside() = config().voiceOutside == VoiceOutside.ALLOWED
 
     private suspend fun listen() {
         hearingProblem()?.let { return leaveVoice(Notice.of(it)) }
@@ -393,7 +397,7 @@ class TwinFrontDesk @Inject constructor(
             val me = currentCoroutineContext()[Job]
             previous?.join()
             while (true) {
-                val end = ears.listen()
+                val end = ears.listen(outside())
                     .onEach { if (it is Heard.Partial) heardPartial(me, it.text) }
                     .first { it !is Heard.Partial }
                 // ここまで来たら、マイクは閉じている

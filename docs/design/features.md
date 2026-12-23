@@ -44,8 +44,8 @@
 | F-028 | 記憶を消すのを決める | `MemoryFeature` | [記憶](../specs/memory.md) | 作成済み |
 | F-029 | 記憶を消すのをやめる | `MemoryFeature` | [記憶](../specs/memory.md) | 作成済み |
 | F-030 | 議事録を消す | `MemoryFeature` | [記憶](../specs/memory.md) | 作成済み |
-| F-031 | API キーが使えるか確かめる | `SavedKeyFeature` | [設定と API キー](../specs/profile-settings.md) | 未着手 |
-| F-032 | 声を端末の外に送ってよいかを決める | `TwinProfileFeature` | [設定と API キー](../specs/profile-settings.md) | 未着手 |
+| F-031 | API キーが使えるか確かめる | `SavedKeyFeature` | [設定と API キー](../specs/profile-settings.md) | 作成済み |
+| F-032 | 声を端末の外に送ってよいかを決める | `TwinProfileFeature` | [設定と API キー](../specs/profile-settings.md) | 作成済み |
 
 ## 作る順番
 

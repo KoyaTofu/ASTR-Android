@@ -10,6 +10,9 @@ data class SettingsUiState(
     /** 保存されている API キーの末尾 4 文字。なければ null で、入力欄を出す。 */
     val apiKeyTail: String? = null,
     val apiKeyStatus: ApiKeyStatus = ApiKeyStatus.NotChecked,
+    /** 保存してある API キーが今も使えるかを、確かめている最中。 */
+    val checkingSavedKey: Boolean = false,
+    val voiceOutside: Boolean = false,
     /** API キーの入力欄の中身。保存できなかったときも消さない。 */
     val apiKeyInput: String = "",
     val apiKeyVisible: Boolean = false,

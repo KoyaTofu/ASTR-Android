@@ -11,11 +11,16 @@ import io.github.koyatofu.astr.core.time.toClockText
 import io.github.koyatofu.astr.core.voice.MicrophoneGate
 import io.github.koyatofu.astr.data.conversation.ConversationRepository
 import io.github.koyatofu.astr.data.conversation.EarlierMessage
+import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.settings.SettingsRepository
+import io.github.koyatofu.astr.data.settings.VoiceOutside
 import io.github.koyatofu.astr.feature.alarm.AlarmFeature
 import io.github.koyatofu.astr.feature.alarm.Timer
 import io.github.koyatofu.astr.feature.memory.MemoryFeature
+import io.github.koyatofu.astr.feature.profile.ApiKeyStatus
+import io.github.koyatofu.astr.feature.profile.SavedKeyFeature
+import io.github.koyatofu.astr.feature.profile.SavedKeyState
 import io.github.koyatofu.astr.feature.profile.TwinProfileFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietModeFeature
 import io.github.koyatofu.astr.feature.quietmode.QuietState
@@ -46,6 +51,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -60,6 +66,7 @@ class ConversationViewModel @Inject constructor(
     remote: UserRemote,
     profile: TwinProfileFeature,
     private val quiet: QuietModeFeature,
+    savedKey: SavedKeyFeature,
     alarms: AlarmFeature,
     memory: MemoryFeature,
     gate: MicrophoneGate,
@@ -143,7 +150,54 @@ class ConversationViewModel @Inject constructor(
                 _uiState.update { it.copy(pendingForget = pending) }
             }
             .launchIn(viewModelScope)
+        combine(profile.changes, savedKey.changes) { now, key ->
+            // 前のキーの結果を、入れ直したキーの結果として出さない
+            val same = !now.state.loaded || now.state.apiKeyTail == key.state.tail
+            key.state.takeIf { same }?.toLine()
+        }
+            .distinctUntilChanged()
+            .transformLatest { line ->
+                emit(line)
+                if (line == KeyLine.USABLE || line == KeyLine.UNCHECKED) {
+                    delay(KEY_LINE_SHOWN)
+                    emit(null)
+                }
+            }
+            .onEach { line -> _uiState.update { it.copy(keyLine = line) } }
+            .launchIn(viewModelScope)
+        // 聞き始めてから、端末の中ではできないと分かることもあるので、窓口係の案内を見て聞く
+        combine(desk.state, settings.settings) { now, saved ->
+            now.notice == Notice.VOICE_LEAVES_DEVICE &&
+                saved.voiceOutside == VoiceOutside.NOT_ASKED
+        }
+            .distinctUntilChanged()
+            .onEach { ask -> if (ask) _uiState.update { it.copy(askingVoice = true) } }
+            .launchIn(viewModelScope)
         press({ loadProfile() })
+    }
+
+    private fun SavedKeyState.toLine(): KeyLine? = when {
+        checking -> KeyLine.CHECKING
+        status == ApiKeyStatus.NotChecked -> null
+        status == ApiKeyStatus.Usable -> KeyLine.USABLE
+        status == ApiKeyStatus.Unusable(FailureCause.API_KEY_REJECTED) -> KeyLine.REJECTED
+        else -> KeyLine.UNCHECKED
+    }
+
+    fun onDismissKeyLine() = _uiState.update { it.copy(keyLine = null) }
+
+    /** 断った後の案内から、声も使うように選び直す。 */
+    fun onAskVoice() = _uiState.update { it.copy(askingVoice = true) }
+
+    /** 声を端末の外に送ってよいかの答え。よければ、そのまま話し始める。 */
+    fun onVoiceAnswer(allowed: Boolean) {
+        _uiState.update { it.copy(askingVoice = false) }
+        viewModelScope.launch {
+            val receipt = remote.setVoiceOutside(allowed)
+            desk.dismissNotice()
+            showProblem(receipt)
+            if (allowed && receipt is Receipt.Done) startVoiceOrAsk()
+        }
     }
 
     /** [id] は、案内に出している記憶の番号。 */
@@ -267,6 +321,9 @@ class ConversationViewModel @Inject constructor(
     private companion object {
         /** 今日より前のやりとりを、さかのぼって見せる往復の数。 */
         const val EARLIER_TURNS = 10
+
+        /** API キーを確かめた結果を、出しておく時間。 */
+        val KEY_LINE_SHOWN = 4.seconds
 
         val NO_MESSAGES = emptyList<Message>() to emptyList<EarlierMessage>()
     }
