@@ -33,16 +33,18 @@ class SpeechTool @Inject constructor(private val remote: AiRemote) {
                 replyNote = input.value("reply_note")?.contentOrNull
             )
         )
-        return if (receipt is Receipt.Done) "変えた。この返事から、新しい話し方で話す" else receipt.reason()
+        return if (receipt is Receipt.Done) CHANGED else receipt.reason()
     }
 
     private companion object {
+        const val CHANGED = "変えた。この返事から、新しい話し方で話す。" +
+            "「これからは短く話すね」のように、これからどう変わるかを伝える"
         val CHANGE_SPEECH = LlmTool(
             name = "change_speech",
             description = "話し方や返し方を、この先ずっと変える。" +
-                "「タメ口でいいよ」「関西弁で話して」「短く答えて」などと頼まれたら、聞き返さずに使う。" +
+                "「タメ口でいいよ」「関西弁で話して」「もっと短く話して」などと頼まれたら、聞き返さずに使う。" +
                 "変えるものだけを渡し、空の文字を渡すと、なしに戻る。" +
-                "「今日はただ聞いてほしい」のような一時の頼みには使わず、その会話の中で応える。",
+                "「今日だけ短く」「今日はただ聞いてほしい」のような一時の頼みには使わず、その会話の中で応える。",
             inputSchema = buildJsonObject {
                 put("type", "object")
                 putJsonObject("properties") {

@@ -6,9 +6,9 @@ import io.github.koyatofu.astr.data.settings.TwinProfile
 
 /** 双子の設定を、AI が読める文にする。 */
 internal object TwinPrompt {
-    /** 決めてあるものだけを書く。何もなければ null。 */
-    fun settings(twin: TwinProfile): String? = listOfNotNull(
-        twin.name?.let { "あなたの名前：$it" },
+    /** 決めてあるものだけを書く。名前がなければ、アプリの名前で名乗る。 */
+    fun settings(twin: TwinProfile): String = listOfNotNull(
+        "あなたの名前：${twin.name ?: APP_NAME}",
         when (twin.politeness) {
             Politeness.NONE -> null
             Politeness.POLITE -> "口調：敬語で話す"
@@ -19,7 +19,7 @@ internal object TwinPrompt {
         twin.replyNote?.let { "返し方の好み：$it" },
         twin.personality?.let { "あなたの性格：$it" }
             ?: twin.answers.takeUnless { it.isEmpty }?.let { answers(it) }
-    ).ifEmpty { null }?.joinToString("\n", prefix = "$HEADER\n")
+    ).joinToString("\n", prefix = "$HEADER\n")
 
     /** 質問と答え。答えていない質問は書かない。 */
     fun answers(answers: PersonalityAnswers): String =
@@ -29,6 +29,7 @@ internal object TwinPrompt {
 
     private class Question(val text: String, vararg val choices: String)
 
+    private const val APP_NAME = "アスター（まだ決めてもらっていないので、アプリの名前を使う。画面では ASTR）"
     private const val HEADER = "双子の設定。この通りに話す"
     private val QUESTIONS = listOf(
         Question("悩んでいるとき", "話を聞いてほしい", "一緒に考えてほしい", "はっきり言ってほしい"),

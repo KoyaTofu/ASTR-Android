@@ -31,7 +31,7 @@ interface ConversationRepository : Repository {
     /**
      * 返事待ちの行を閉じる。返事待ちでない行なら、何も変えずに失敗する。
      *
-     * 失敗で閉じるときは原因が要り、失敗でないときは原因を付けない。
+     * 失敗で閉じるときは原因が要る。途中で閉じるときは、言い直しのときだけ [FailureCause.SUPERSEDED] を付ける。
      */
     suspend fun finishReply(messageId: Long, reply: FinishedReply): Result<Unit>
 
@@ -48,8 +48,8 @@ interface ConversationRepository : Repository {
     /** 発言か返事がある会話セッションを、新しい順に流す。 */
     fun observeSessions(): Flow<List<SessionSummary>>
 
-    /** どの日の会話にでも、利用者の発言か、最後まで、または途中まで届いた返事があるか。 */
-    suspend fun hasTalked(): Result<Boolean>
+    /** どの日の会話にでも、発言か返事の行があるか。失敗した返事も数える。 */
+    suspend fun hasMessages(): Result<Boolean>
 
     /** 会話セッションを、議事録ごと消す。[today] の会話と、返事待ちの行がある会話は消さない。 */
     suspend fun deleteSession(id: Long, today: LocalDate): Result<DeletedSession>

@@ -106,7 +106,6 @@
     <string name="memory_unreadable">鍵がなくなって、読めなくなったよ。直せないけど、消せるよ</string>
     <string name="memory_utterances">発言 %1$d</string>
     <string name="memory_you">あなた</string>
-    <string name="memory_twin">双子</string>
     <string name="memory_edit">覚えていること</string>
     <string name="memory_save">保存</string>
     <string name="memory_delete">消す</string>

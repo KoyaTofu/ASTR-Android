@@ -47,8 +47,8 @@ internal class OfflineFirstConversationRepository @Inject constructor(
     override suspend fun finishReply(messageId: Long, reply: FinishedReply): Result<Unit> =
         dataCatching {
             require(reply.status != MessageStatus.PENDING) { "返事待ちのままでは閉じられない" }
-            require((reply.status == MessageStatus.FAILED) == (reply.failure != null)) {
-                "失敗のときだけ原因を付ける"
+            require(reply.failure in reply.status.allowedCauses()) {
+                "失敗には原因を付け、途中には言い直しのときだけ付ける"
             }
             val changed = dao.finishPending(
                 messageId,
@@ -74,7 +74,7 @@ internal class OfflineFirstConversationRepository @Inject constructor(
 
     override fun observeSessions(): Flow<List<SessionSummary>> = dao.observeSessions()
 
-    override suspend fun hasTalked(): Result<Boolean> = dataCatching { dao.hasTalked() }
+    override suspend fun hasMessages(): Result<Boolean> = dataCatching { dao.hasMessages() }
 
     override suspend fun deleteSession(id: Long, today: LocalDate): Result<DeletedSession> =
         dataCatching { dao.deleteSession(id, today) }
@@ -87,6 +87,12 @@ internal class OfflineFirstConversationRepository @Inject constructor(
             rows.forEach { dao.replaceMessage(it.id, it.text, it.text.encrypted()) }
             after = rows.last().id
         }
+    }
+
+    private fun MessageStatus.allowedCauses(): List<FailureCause?> = when (this) {
+        MessageStatus.FAILED -> FailureCause.entries
+        MessageStatus.CUT -> listOf(null, FailureCause.SUPERSEDED)
+        else -> listOf(null)
     }
 
     // 返事待ちの行の空の文字は、そのまま置く

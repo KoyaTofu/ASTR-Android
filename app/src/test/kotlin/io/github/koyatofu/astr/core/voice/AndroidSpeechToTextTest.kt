@@ -150,6 +150,8 @@ class AndroidSpeechToTextTest {
     fun spokenForm_dropsMarks() {
         assertEquals("大事な話です。", spokenForm("**大事**な話です。"))
         assertEquals("リンク を見て。", spokenForm("- https://example.com/a?b=1 を見て。"))
+        assertEquals("リンクを見て", spokenForm("https://example.com/を見て"))
+        assertEquals("アスターだよ", spokenForm("ASTRだよ"))
         assertNull(spokenForm("---\n"))
     }
 

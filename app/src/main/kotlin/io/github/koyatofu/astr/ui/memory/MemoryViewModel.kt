@@ -8,6 +8,7 @@ import io.github.koyatofu.astr.data.conversation.ConversationRepository
 import io.github.koyatofu.astr.data.conversation.SessionSummary
 import io.github.koyatofu.astr.data.memory.Memory
 import io.github.koyatofu.astr.data.memory.MemoryRepository
+import io.github.koyatofu.astr.data.settings.SettingsRepository
 import io.github.koyatofu.astr.remote.UserRemote
 import io.github.koyatofu.astr.ui.problem
 import javax.inject.Inject
@@ -26,7 +27,8 @@ import kotlinx.coroutines.launch
 class MemoryViewModel @Inject constructor(
     remote: UserRemote,
     memories: MemoryRepository,
-    private val conversations: ConversationRepository
+    private val conversations: ConversationRepository,
+    settings: SettingsRepository
 ) : AstrViewModel<UserRemote>(remote) {
     private val _uiState = MutableStateFlow(MemoryUiState())
     val uiState: StateFlow<MemoryUiState> = _uiState.asStateFlow()
@@ -40,6 +42,11 @@ class MemoryViewModel @Inject constructor(
         conversations.observeSessions()
             .onEach { all -> _uiState.update { it.copy(sessions = all, sessionsFailed = false) } }
             .catch { _uiState.update { it.copy(sessionsFailed = true) } }
+            .launchIn(viewModelScope)
+        settings.settings
+            .onEach { now -> _uiState.update { it.copy(twinName = now.twin.name) } }
+            // 名前が読めなければ、アプリの名前で出す
+            .catch { }
             .launchIn(viewModelScope)
     }
 

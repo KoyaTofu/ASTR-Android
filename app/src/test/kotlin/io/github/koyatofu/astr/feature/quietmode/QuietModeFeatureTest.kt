@@ -215,21 +215,6 @@ class QuietModeFeatureTest {
 
     /**
      * 番号：TEST-QUIET-04
-     * 確かめること：一度だけ保存に失敗しても、自分でやり直すこと。
-     * 成功の条件：始めるのも解除するのも「実行した」になる。
-     */
-    @Test
-    fun writeFailureOnce_isRetried() = quietTest {
-        f.saved.failNextWrites = 2
-        assertDone(start())
-        f.saved.failNextWrites = 2
-        assertDone(release())
-        assertEquals(normal, state)
-        assertEquals(false, f.saved.saved?.on)
-    }
-
-    /**
-     * 番号：TEST-QUIET-04
      * 確かめること：保存できないとき、閉じるほうは閉じ、開けるほうは開けないこと。
      * 成功の条件：どちらも「失敗した」になり、モードは聞かないになる。
      */

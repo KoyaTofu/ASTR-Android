@@ -44,6 +44,7 @@ import io.github.koyatofu.astr.data.memory.Memory
 import io.github.koyatofu.astr.data.memory.MemoryCategory
 import io.github.koyatofu.astr.ui.theme.AstrColors
 import io.github.koyatofu.astr.ui.theme.AstrTheme
+import io.github.koyatofu.astr.ui.withLinks
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -102,7 +103,7 @@ fun MemoryScreen(uiState: MemoryUiState, actions: MemoryActions, modifier: Modif
                 Shelves(uiState, actions)
             } else {
                 Problem(uiState.problem)
-                TranscriptRows(transcript)
+                TranscriptRows(transcript, uiState.twinName)
             }
         }
     }
@@ -251,7 +252,7 @@ private fun Sessions(
 // endregion
 
 @Composable
-private fun TranscriptRows(transcript: Transcript) {
+private fun TranscriptRows(transcript: Transcript, twinName: String?) {
     if (transcript.failed) return Note(R.string.memory_failed)
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -259,17 +260,17 @@ private fun TranscriptRows(transcript: Transcript) {
     ) {
         items(transcript.messages.orEmpty(), key = { it.id }) { message ->
             val who = if (message.speaker == Speaker.USER) {
-                R.string.memory_you
+                stringResource(R.string.memory_you)
             } else {
-                R.string.memory_twin
+                twinName ?: stringResource(R.string.app_name)
             }
             Column {
                 Text(
-                    "${stringResource(who)}  ${message.createdAt.toClock()}",
+                    "$who  ${message.createdAt.toClock()}",
                     style = MaterialTheme.typography.labelMedium,
                     color = AstrColors.Muted
                 )
-                Text(message.text)
+                Text(withLinks(message.text))
             }
         }
     }

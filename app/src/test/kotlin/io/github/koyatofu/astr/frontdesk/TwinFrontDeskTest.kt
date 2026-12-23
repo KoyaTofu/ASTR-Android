@@ -320,6 +320,7 @@ class TwinFrontDeskTest {
 
         assertEquals(FailureCause.SUPERSEDED, f.rows[1].failure)
         assertEquals(MessageStatus.CUT, f.rows[3].status)
+        assertEquals(FailureCause.SUPERSEDED, f.rows[3].failure)
         assertEquals("それはね。" + FallbackLines.CUT_MARK, f.rows[3].text)
         assertTrue(desk.addSentence(first, "遅い。") is Receipt.Rejected)
         assertTrue(desk.addSentence(second, "遅い。") is Receipt.Rejected)

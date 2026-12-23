@@ -184,15 +184,42 @@ class TwinAgentTest {
     @Test
     fun failure_isPassedToDesk() = agentTest { x ->
         val failed = LlmEvent.Failed(LlmFailure(FailureCause.UNAVAILABLE, "529"))
-        x.llm.replies += flowOf(failed)
+        repeat(2) { x.llm.replies += flowOf(failed) }
         x.f.desk.send("一")
-        runCurrent()
+        advanceTimeBy(1.seconds)
         assertEquals(FailureCause.UNAVAILABLE, x.f.rows.last().failure)
 
         x.llm.replies += flowOf(LlmEvent.TextDelta("それは"), failed)
         x.f.desk.send("二")
         runCurrent()
         assertEquals("それは" + FallbackLines.CUT_MARK, x.f.rows.last().text)
+    }
+
+    /**
+     * 番号：TEST-CONV-74
+     * 確かめること：何も届かずに失敗したら、一度だけ自動でやり直すこと。
+     * 成功の条件：2 回目で届けば、ふつうの返事になる。空の返事もやり直す。残高がないときは、やり直さない。
+     */
+    @Test
+    fun emptyFailure_isRetriedOnce() = agentTest { x ->
+        val busy = LlmEvent.Failed(LlmFailure(FailureCause.UNAVAILABLE, "529"))
+        listOf(flowOf(busy), flowOf<LlmEvent>(done)).forEach { first ->
+            x.llm.requests.clear()
+            x.llm.replies += first
+            x.llm.replies += says("おはよう。")
+            x.f.desk.send("おはよう")
+            advanceTimeBy(1.seconds)
+            assertEquals(2, x.llm.requests.size)
+            assertEquals("おはよう。", x.f.rows.last().text)
+            assertEquals(MessageStatus.OK, x.f.rows.last().status)
+        }
+
+        x.llm.requests.clear()
+        x.llm.replies += flowOf(LlmEvent.Failed(LlmFailure(FailureCause.NO_CREDIT, "400")))
+        x.f.desk.send("ねえ")
+        advanceTimeBy(1.seconds)
+        assertEquals(1, x.llm.requests.size)
+        assertEquals(FailureCause.NO_CREDIT, x.f.rows.last().failure)
     }
 
     /**
@@ -279,8 +306,8 @@ class TwinAgentTest {
 
     /**
      * 番号：TEST-CONV-57
-     * 確かめること：道具の呼び出しが続いても、5 回で打ち切ること。
-     * 成功の条件：AI に聞くのが 5 回で止まり、返事は「壊れている」の失敗で閉じる。
+     * 確かめること：道具の呼び出しが続いても、5 回で打ち切り、黙って終わらないこと。
+     * 成功の条件：AI に聞くのが 5 回で止まり、いっぱいいっぱいだと謝る文が残る。
      */
     @Test
     fun endlessTools_stopAfterFiveRounds() = agentTest { x ->
@@ -289,7 +316,38 @@ class TwinAgentTest {
         runCurrent()
 
         assertEquals(5, x.llm.requests.size)
-        assertEquals(FailureCause.BROKEN_RESPONSE, x.f.rows.last().failure)
+        assertEquals(FallbackLines.OVERLOADED, x.f.rows.last().text)
+        assertEquals(MessageStatus.OK, x.f.rows.last().status)
+    }
+
+    /**
+     * 番号：TEST-CONV-75
+     * 確かめること：考えている途中に次の発言が来ても、済ませた操作を二度しないように AI に伝えること。
+     * 成功の条件：前の操作が終わってから次の頼みを送り、操作の結果と前の発言が入る。答え終えた次の頼みには入らない。
+     */
+    @Test
+    fun supersededReply_handsOverFinishedTools() = agentTest { x ->
+        val timer = LlmEvent.ToolCall("1", "start_timer", buildJsonObject { put("seconds", 60) })
+        x.remotes.timerParts.saved.addDelay = 1.seconds
+        x.llm.replies += flowOf(timer, done)
+        x.f.desk.send("1 分計って")
+        runCurrent()
+        x.llm.replies += says("前の話の答えは、かけたよ。今は 9 時。")
+        x.f.desk.send("今何時？")
+        runCurrent()
+        assertEquals(1, x.llm.requests.size)
+        advanceTimeBy(2.seconds)
+
+        val next = x.llm.requests.last().system.last().text
+        assertTrue(next, "start_timer" in next && "1分のタイマーをかけた" in next)
+        assertTrue(next, "1 分計って" in next && "前の話の答えは" in next)
+        assertEquals(1, x.remotes.alarms.state.timers.size)
+
+        x.llm.replies += says("うん。")
+        x.f.desk.send("ありがとう")
+        runCurrent()
+        val later = x.llm.requests.last().system.last().text
+        assertTrue(later, "start_timer" !in later && "まだ答えていない" !in later)
     }
 
     // endregion

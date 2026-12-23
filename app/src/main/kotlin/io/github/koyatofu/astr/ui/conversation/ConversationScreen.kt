@@ -73,6 +73,7 @@ import io.github.koyatofu.astr.ui.theme.AstrColors
 import io.github.koyatofu.astr.ui.theme.AstrTheme
 import io.github.koyatofu.astr.ui.twin.color
 import io.github.koyatofu.astr.ui.twin.shape
+import io.github.koyatofu.astr.ui.withLinks
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -206,7 +207,7 @@ private fun Header(name: String?, microphoneInUse: Boolean, actions: Conversatio
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            name ?: stringResource(R.string.twin_title),
+            name ?: stringResource(R.string.app_name),
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -469,7 +470,7 @@ private fun BubbleRow(bubble: Bubble, onRetry: () -> Unit) {
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Text(
-                bubble.text.ifEmpty { stringResource(R.string.conversation_waiting) },
+                withLinks(bubble.text.ifEmpty { stringResource(R.string.conversation_waiting) }),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }

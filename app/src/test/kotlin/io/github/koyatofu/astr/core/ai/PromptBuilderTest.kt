@@ -13,7 +13,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PromptBuilderTest {
@@ -35,7 +37,9 @@ class PromptBuilderTest {
         id: Long,
         speaker: Speaker,
         text: String,
-        status: MessageStatus = MessageStatus.OK
+        status: MessageStatus = MessageStatus.OK,
+        failure: FailureCause? =
+            if (status == MessageStatus.FAILED) FailureCause.DEADLINE else null
     ) = Message(
         id = id,
         sessionId = 1,
@@ -44,7 +48,7 @@ class PromptBuilderTest {
         input = InputKind.VOICE,
         text = text,
         status = status,
-        failure = if (status == MessageStatus.FAILED) FailureCause.DEADLINE else null,
+        failure = failure,
         hasAttachments = false
     )
 
@@ -60,8 +64,8 @@ class PromptBuilderTest {
 
     /**
      * 番号：TEST-CONV-17
-     * 確かめること：送るものが、指示、要約、直近の往復、今の発言の順に並び、前の 2 つに印が付くこと。
-     * 成功の条件：最初が双子への指示で、指示と要約に印があり、声の会話中かどうかの塊には印がない。会話は要約の後の行が話者と発言の時刻つきで順に並び、最後の今の発言だけに印が付く。
+     * 確かめること：送るものが、指示、双子の設定、要約、直近の往復、今の発言の順に並び、前の 3 つに印が付くこと。
+     * 成功の条件：最初が双子への指示で、指示と設定と要約に印があり、声の会話中かどうかの塊には印がない。会話は要約の後の行が話者と発言の時刻つきで順に並び、最後の今の発言だけに印が付く。
      */
     @Test
     fun conversationRequest_ordersInstructionSummaryHistoryAndCurrent() {
@@ -74,9 +78,9 @@ class PromptBuilderTest {
             inVoice = true
         )
 
-        assertEquals(listOf(true, true, false), request.system.map { it.cached })
-        assertEquals("ここまでの会話の要約：\n前の話", request.system[1].text)
-        assertEquals("今は声の会話中です。", request.system[2].text)
+        assertEquals(listOf(true, true, true, false), request.system.map { it.cached })
+        assertEquals("ここまでの会話の要約：\n前の話", request.system[2].text)
+        assertEquals("今は声の会話中です。", request.system[3].text)
         assertEquals(
             listOf("${AT}発言2", "返事2", "${AT}発言3", "返事3", "${AT}今の発言"),
             request.messages.map { it.text }
@@ -93,7 +97,7 @@ class PromptBuilderTest {
     /**
      * 番号：TEST-CONV-17
      * 確かめること：要約がないときは要約の塊を入れず、返事待ちと失敗した返事は送らないこと。
-     * 成功の条件：指示と声の会話中かどうかの 2 つだけになり、会話には発言と成功した返事だけが入る。
+     * 成功の条件：指示、双子の設定、声の会話中かどうかの 3 つだけになり、会話には発言と成功した返事だけが入る。
      */
     @Test
     fun conversationRequest_withoutSummary_skipsSummaryAndUnsentRows() {
@@ -106,8 +110,39 @@ class PromptBuilderTest {
 
         val request = builder.conversationRequest(settings, session(), history, inVoice = false)
 
-        assertEquals(listOf(true, false), request.system.map { it.cached })
+        assertEquals(listOf(true, true, false), request.system.map { it.cached })
         assertEquals(listOf("${AT}発言1", "${AT}発言2"), request.messages.map { it.text })
+    }
+
+    /**
+     * 番号：TEST-CONV-73
+     * 確かめること：言い直しでやめた返事の発言を、答え終わるまで、まだ答えていない発言として伝えること。
+     * 成功の条件：続けて言い直した 2 つが古い順に並ぶ。答え終えた話、失敗した話、今の発言は入らない。
+     */
+    @Test
+    fun heldUtterances_areSentUntilAnswered() {
+        val superseded = FailureCause.SUPERSEDED
+        val history = listOf(
+            message(1, Speaker.USER, "済んだ話"),
+            message(2, Speaker.AI, "うん", MessageStatus.OK),
+            message(3, Speaker.USER, "天気は？"),
+            message(4, Speaker.AI, "次で", MessageStatus.FAILED, superseded),
+            message(5, Speaker.USER, "予定は？"),
+            message(6, Speaker.AI, "明日は", MessageStatus.CUT, superseded),
+            message(7, Speaker.USER, "失敗した話"),
+            message(8, Speaker.AI, "ごめん", MessageStatus.FAILED),
+            message(9, Speaker.USER, "もう一回")
+        )
+        fun last(rows: List<Message>) =
+            builder.conversationRequest(settings, session(), rows, inVoice = false).system.last()
+        val held = last(history).text.lines().filter { it.startsWith("・") }
+        assertEquals(listOf("・${AT}天気は？", "・${AT}予定は？"), held)
+        assertTrue("前の話の答えは" in last(history).text)
+
+        val answered = history + message(10, Speaker.AI, "全部の答え") +
+            message(11, Speaker.USER, "ありがとう")
+        assertFalse("まだ答えていない" in last(answered).text)
+        assertFalse("まだ答えていない" in last(emptyList()).text)
     }
 
     /**

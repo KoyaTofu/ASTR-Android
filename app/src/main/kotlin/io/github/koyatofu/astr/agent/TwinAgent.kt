@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.agent
 import io.github.koyatofu.astr.ApplicationScope
 import io.github.koyatofu.astr.arch.remote.Receipt
 import io.github.koyatofu.astr.core.ai.ApiKey
+import io.github.koyatofu.astr.core.ai.FallbackLines
 import io.github.koyatofu.astr.core.ai.LlmClient
 import io.github.koyatofu.astr.core.ai.LlmEvent
 import io.github.koyatofu.astr.core.ai.LlmFailure
@@ -24,14 +25,17 @@ import io.github.koyatofu.astr.frontdesk.WaitingReply
 import io.github.koyatofu.astr.remote.AiRemote
 import io.github.koyatofu.astr.remote.AiToolbox
 import io.github.koyatofu.astr.remote.Answered
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
@@ -65,16 +69,26 @@ class TwinAgent @Inject constructor(
 ) {
     private var folding: Job? = null
 
+    // 最後まで届かなかった返事の中で、もう済ませた操作。次の返事が、同じことを二度しないように伝える
+    private val finishedTools = CopyOnWriteArrayList<String>()
+
     /** 見張りを始める。アプリが動き出したときに 1 回だけ呼ぶ。 */
     fun start() {
         scope.launch {
-            var answering: Job? = null
+            var last: Job? = null
             desk.state.map { it.waiting to it.inVoice }
                 .distinctUntilChangedBy { (waiting, _) -> waiting?.id }
                 .collect { (waiting, inVoice) ->
                     // 待たれなくなった返事は、AI への呼び出しも止める
-                    answering?.cancel()
-                    answering = waiting?.let { scope.launch { answer(it, inVoice) } }
+                    val before = last
+                    before?.cancel()
+                    if (waiting != null) {
+                        last = scope.launch {
+                            // 始めた操作は最後まで行うので、終わるのを待ってから考え始める
+                            before?.join()
+                            answer(waiting, inVoice)
+                        }
+                    }
                     if (waiting == null) desk.state.value.sessionId?.let(::foldLater)
                 }
         }
@@ -98,6 +112,7 @@ class TwinAgent @Inject constructor(
             if (cause != null) {
                 desk.failReply(reply.id, cause)
             } else if (desk.finishReply(reply.id) is Receipt.Done && spoke) {
+                finishedTools.clear()
                 finishIntroduction()
             }
         }
@@ -132,12 +147,13 @@ class TwinAgent @Inject constructor(
             inVoice,
             toolbox.tools,
             toolbox.situation(),
-            toolbox.knowledge()
+            toolbox.knowledge(),
+            finishedTools.toList()
         )
         val answered = history.answeredBy(reply)
         var spoke = false
         repeat(MAX_ROUNDS) {
-            val round = ask(key, request, UsagePurpose.CONVERSATION) { sentence ->
+            val round = askTwice(key, request, mayBeEmpty = spoke) { sentence ->
                 if (sentence.isNotBlank()) {
                     spoke = true
                     onSpoke()
@@ -147,6 +163,8 @@ class TwinAgent @Inject constructor(
             round.failure?.let { return it.cause }
             if (round.calls.isEmpty()) return null
             val results = round.calls.map { LlmToolResult(it.id, use(reply, it, answered)) }
+            // 操作の間に待たれなくなっていたら、続きは聞かない
+            currentCoroutineContext().ensureActive()
             // あいさつが済んでいれば、終えるだけの道具で聞き直さない
             if (spoke && round.calls.all { it.name == PromptBuilder.END_CONVERSATION_NAME }) {
                 return null
@@ -158,7 +176,29 @@ class TwinAgent @Inject constructor(
                 )
             )
         }
+        // 黙って終わると、頼みが済んだのか分からない
+        onSpoke()
+        desk.addSentence(reply.id, FallbackLines.OVERLOADED)
         return null
+    }
+
+    /**
+     * 何も届かないまま失敗したら、一度だけ自動でやり直す。利用者が直すまで変わらない失敗は、そのまま返す。
+     *
+     * もう話した後なら（[mayBeEmpty]）、空で終わっても失敗ではない。
+     */
+    private suspend fun askTwice(
+        key: ApiKey,
+        request: LlmRequest,
+        mayBeEmpty: Boolean,
+        onSentence: suspend (String) -> Unit
+    ): Round {
+        val first = ask(key, request, UsagePurpose.CONVERSATION, onSentence)
+        val cause = first.failure?.cause
+        val retries = first.isEmpty && if (cause == null) !mayBeEmpty else cause in RETRIED_CAUSES
+        if (!retries) return first
+        delay(RETRY_GAP)
+        return ask(key, request, UsagePurpose.CONVERSATION, onSentence)
     }
 
     // 後から来た発言ではなく、この返事が答えている発言
@@ -183,6 +223,7 @@ class TwinAgent @Inject constructor(
             }
         } else {
             toolbox.run(call, answered)
+                .also { finishedTools += "${call.name} ${call.input}：$it" }
         }
     }
 
@@ -190,7 +231,9 @@ class TwinAgent @Inject constructor(
         val text: String,
         val calls: List<LlmEvent.ToolCall>,
         val failure: LlmFailure?
-    )
+    ) {
+        val isEmpty get() = text.isBlank() && calls.isEmpty()
+    }
 
     /** AI に 1 回聞く。文は区切れるたびに [onSentence] へ渡し、使ったトークン数を記録する。 */
     private suspend fun ask(
@@ -308,6 +351,14 @@ class TwinAgent @Inject constructor(
     private companion object {
         /** 1 つの返事で AI に聞く回数の上限。道具の呼び出しが終わらなくなるのを防ぐ。 */
         const val MAX_ROUNDS = 5
+
+        /** 自動でやり直す失敗。 */
+        val RETRIED_CAUSES = setOf(
+            FailureCause.NO_NETWORK,
+            FailureCause.UNAVAILABLE,
+            FailureCause.BROKEN_RESPONSE
+        )
+        val RETRY_GAP = 500.milliseconds
         val READ_LIMIT = 2.seconds
         val SUMMARY_LIMIT = 60.seconds
         val PERSONALITY_LIMIT = 60.seconds

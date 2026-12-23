@@ -1,6 +1,7 @@
 package io.github.koyatofu.astr.core.ai
 
 import io.github.koyatofu.astr.data.conversation.ChatSession
+import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.conversation.Message
 import io.github.koyatofu.astr.data.conversation.MessageStatus
 import io.github.koyatofu.astr.data.conversation.Speaker
@@ -40,6 +41,7 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
      * 要約済みの行、返事待ちの行、失敗した返事は送らない。
      * 利用者の発言がまだ 1 つもなければ、最初のあいさつを頼む。
      * [situation] は、動いているタイマーなどの今の様子。[knowledge] は、ユーザーについて覚えていること。
+     * [finishedTools] は、途中で終わった返事の中で、もう済ませた操作。
      * 発言の頭に、発言した時刻を付ける。今の時刻を指示に入れると、毎回キャッシュが外れるため。
      */
     fun conversationRequest(
@@ -49,19 +51,28 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
         inVoice: Boolean,
         tools: List<LlmTool> = emptyList(),
         situation: String? = null,
-        knowledge: String? = null
+        knowledge: String? = null,
+        finishedTools: List<String> = emptyList()
     ): LlmRequest = LlmRequest(
         model = settings.model,
         system = listOfNotNull(
             PromptBlock(INSTRUCTION, cached = true),
-            listOfNotNull(TwinPrompt.settings(settings.twin), knowledge)
-                .ifEmpty { null }
-                ?.let { PromptBlock(it.joinToString("\n\n"), cached = true) },
+            PromptBlock(
+                listOfNotNull(TwinPrompt.settings(settings.twin), knowledge).joinToString("\n\n"),
+                cached = true
+            ),
             session.summary?.let { PromptBlock("$SUMMARY_HEADER\n$it", cached = true) },
             PromptBlock(
                 listOfNotNull(
                     if (inVoice) VOICE_MODE else TEXT_MODE,
                     situation,
+                    finishedTools.ifEmpty { null }
+                        ?.joinToString("\n", prefix = "$FINISHED_TOOLS\n"),
+                    heldUtterances(unsummarized(session, history)).ifEmpty { null }?.let { held ->
+                        held.joinToString("\n", prefix = "$HELD\n", postfix = "\n$HELD_RULE") {
+                            "・${it.sentText()}"
+                        }
+                    },
                     GREETING.takeIf { history.none { it.speaker == Speaker.USER } }
                 ).joinToString("\n")
             )
@@ -80,6 +91,30 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
         maxTokens = if (inVoice) settings.replyMaxTokensVoice else settings.replyMaxTokensText,
         tools = listOf(END_CONVERSATION) + tools
     )
+
+    /**
+     * 今の発言より前の、まだ答えていない発言。考えている途中や話している途中に、次の発言が来たもの。
+     *
+     * 最後まで答えた返事が出てくるまで、さかのぼって集める。
+     */
+    private fun heldUtterances(rows: List<Message>): List<Message> {
+        val held = ArrayDeque<Message>()
+        var superseded = false
+        for (row in rows.take(
+            rows.indexOfLast {
+                it.speaker == Speaker.USER
+            }.coerceAtLeast(0)
+        ).asReversed()) {
+            if (row.speaker == Speaker.USER) {
+                if (superseded) held.addFirst(row)
+                superseded = false
+            } else {
+                if (row.status == MessageStatus.OK) break
+                superseded = row.failure == FailureCause.SUPERSEDED
+            }
+        }
+        return held
+    }
 
     /**
      * 要約に回す往復を決める。返事を受け取り終えた後に呼ぶ。
@@ -161,6 +196,14 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
                 "短くあいさつしてから end_conversation を使います。迷ったら使いません。\n" +
                 "ユーザーの発言の頭の [ ] は、発言した時刻です。" +
                 "今の時刻を知るために使い、返事には付けません。"
+        private const val FINISHED_TOOLS =
+            "途中で終わった返事の中で、もう済ませた操作。同じ頼みのために、もう一度しない："
+        private const val HELD = "まだ答えていない、前の発言："
+        private const val HELD_RULE =
+            "今の発言への答えと、前の発言への答えを、1 つの返事にまとめます。" +
+                "前の発言に答えるところは「前の話の答えは…」のように、どちらの話か分かるように言います。" +
+                "「やめて」「もういい」などと言われた話には答えません。" +
+                "今の発言が前の発言の言い直しや続きなら、分けずに 1 つの答えにします。"
         private const val SUMMARY_INSTRUCTION =
             "双子とユーザーの会話を、後で続きを話すために日本語で短くまとめます。" +
                 "決まったこと、約束、名前、数、気持ちを残し、あいさつは省きます。" +

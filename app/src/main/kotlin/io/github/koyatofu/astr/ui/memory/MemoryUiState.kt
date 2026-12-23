@@ -11,6 +11,8 @@ enum class Shelf { ABOUT_YOU, DIARY, TRANSCRIPTS }
 /** 記憶の画面の状態。 */
 data class MemoryUiState(
     val shelf: Shelf = Shelf.ABOUT_YOU,
+    /** 双子の名前。決めていなければ null。 */
+    val twinName: String? = null,
     /** null なら、まだ読めていない。 */
     val memories: List<Memory>? = null,
     val memoriesFailed: Boolean = false,
@@ -23,7 +25,7 @@ data class MemoryUiState(
     val transcript: Transcript? = null,
     /** 消す前の確認の窓を出している。直す窓か、開いている議事録が対象。 */
     val confirmingDelete: Boolean = false,
-    /** 断られたか失敗した理由。 */
+    /** 断られたか失敗したときの言葉。 */
     val problem: String? = null
 )
 

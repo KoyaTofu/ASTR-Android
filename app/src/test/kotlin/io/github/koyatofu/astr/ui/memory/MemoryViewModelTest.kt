@@ -25,7 +25,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class MemoryViewModelTest {
     private val x = RemoteFixture()
-    private val vm by lazy { MemoryViewModel(x.user, x.memories, x.conversations) }
+    private val vm by lazy { MemoryViewModel(x.user, x.memories, x.conversations, x.settings) }
     private val ui get() = vm.uiState.value
 
     @Before
