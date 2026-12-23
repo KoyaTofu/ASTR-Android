@@ -41,6 +41,10 @@ class AndroidSpeechToText @Inject constructor(
     @Volatile
     private var insideFailed = false
 
+    // 訳の分からない失敗が、続けて何回あったか。1 回なら一時的なものとみなす
+    @Volatile
+    private var oddErrors = 0
+
     override fun problem(outside: Boolean): HearingProblem? = gate.problem() ?: when {
         inCall() -> HearingProblem.UNAVAILABLE
         canStayInside() -> null
@@ -108,6 +112,7 @@ class AndroidSpeechToText @Inject constructor(
             }
 
             override fun onResults(results: Bundle?) {
+                oddErrors = 0
                 trySend(textOf(results)?.let(Heard::Utterance) ?: Heard.Silence)
                 close()
             }
@@ -157,9 +162,10 @@ class AndroidSpeechToText @Inject constructor(
         // マイクの不調は、外に送っても直らない
         SpeechRecognizer.ERROR_AUDIO -> Heard.Failed(HearingProblem.UNAVAILABLE)
 
-        // 日本語のデータがないなど。機種によって返る番号が違うので、残りは全部、中ではできないとみなす
+        // 日本語のデータがないなど。機種によって返る番号が違うので、ほかの失敗も、2 回続けば中ではできないとみなす
         else if inside -> {
-            insideFailed = true
+            oddErrors++
+            if (error in NOT_INSIDE || oddErrors >= ODD_LIMIT) insideFailed = true
             problem(outside)?.let(Heard::Failed) ?: Heard.Silence
         }
 
@@ -174,6 +180,17 @@ class AndroidSpeechToText @Inject constructor(
             )
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+
+        /** 端末の中だけでは、はっきりできないと分かる失敗。 */
+        val NOT_INSIDE = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setOf(
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+            )
+        } else {
+            emptySet()
+        }
+        const val ODD_LIMIT = 2
 
         /** 端末に日本語のデータがあるかを、OS に聞く締め切り。 */
         val SUPPORT_LIMIT = 3.seconds

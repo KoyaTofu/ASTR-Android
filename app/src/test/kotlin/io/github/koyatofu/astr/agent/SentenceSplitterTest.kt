@@ -28,5 +28,22 @@ class SentenceSplitterTest {
         assertNull(splitter.flush())
     }
 
+    /**
+     * 番号：TEST-CONV-56
+     * 確かめること：URL の中の「?」や「!」では、文を切らないこと。
+     * 成功の条件：URL が 1 つの文の中に残り、空白か日本語が続く「?」では切れる。
+     */
+    @Test
+    fun add_keepsLinksWhole() {
+        val text = "見て https://a.example/?q=1!2 だよ。OK? いいね?次"
+        val splitter = SentenceSplitter()
+        val sentences = text.flatMap { splitter.add(it.toString()) } +
+            listOfNotNull(splitter.flush())
+        assertEquals(
+            listOf("見て https://a.example/?q=1!2 だよ。", "OK?", " いいね?", "次"),
+            sentences
+        )
+    }
+
     // endregion
 }

@@ -41,7 +41,7 @@ class MemoryFeature @Inject constructor(
     private val clock: Clock,
     private val zone: Provider<ZoneId>
 ) : Feature<MemoryState>(MemoryState(), clock, NoConflict) {
-    private var asked = 0L
+    private var timesAsked = 0L
 
     /** 覚える（F-025）。 */
     suspend fun add(call: Call, memory: NewMemory): Receipt<Unit> = handle(call) {
@@ -124,9 +124,12 @@ class MemoryFeature @Inject constructor(
         if (rows.size != targets.messageIds.size) {
             return@handle Receipt.Rejected("議事録の行が見つからない")
         }
+        // 頼んだ発言も一緒に忘れるので、見せておく
+        val asked = listOfNotNull(targets.askedIn?.takeIf { it !in targets.messageIds })
+            .let { stored { conversations.findMessages(it) }.getOrThrow() }
         val items = known.map { ForgetItem(it.text, it.learnedAt) } +
-            rows.map { ForgetItem(it.text, it.createdAt, it.speaker) }
-        state = state.copy(pending = PendingForget(++asked, targets, items, clock.now()))
+            (rows + asked).map { ForgetItem(it.text, it.createdAt, it.speaker) }
+        state = state.copy(pending = PendingForget(++timesAsked, targets, items, clock.now()))
         publish()
         Receipt.NeedsConfirmation("忘れていいか、聞く")
     }

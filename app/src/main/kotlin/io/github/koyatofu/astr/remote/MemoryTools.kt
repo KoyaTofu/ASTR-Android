@@ -26,6 +26,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -59,7 +60,7 @@ class MemoryTools @Inject constructor(
 
             REVISE.name -> revise(call.input, answered)
 
-            LIST.name -> list(call.input.category(MemoryCategory.entries))
+            LIST.name -> list(call.input)
 
             READ.name -> readChosen(call.input.ids("ids"))
 
@@ -96,13 +97,26 @@ class MemoryTools @Inject constructor(
         ).joinToString("\n")
     }
 
-    private suspend fun list(category: MemoryCategory): String {
+    private suspend fun list(input: JsonObject): String {
+        val category = input.category(MemoryCategory.entries)
+        val skip = input.value("skip")?.let {
+            it.intOrNull?.takeIf { count -> count >= 0 } ?: throw BadValue("skip は 0 以上の整数にする")
+        } ?: 0
         val all = read() ?: return UNREADABLE
         val rows = all.filter { it.category == category }.sortedByDescending { it.learnedAt }
         if (rows.isEmpty()) return "その種類で覚えていることはない"
-        val rest = rows.size - MAX_LIST
-        val lines = rows.take(MAX_LIST).map { "番号 ${it.id}、${date(it.learnedAt)}：${it.heading}" }
-        return (lines + listOfNotNull("ほかに、古いものが $rest 件ある".takeIf { rest > 0 }))
+        val rest = rows.size - skip - MAX_LIST
+        val lines = rows.drop(skip).take(MAX_LIST).map {
+            "番号 ${it.id}、${date(it.learnedAt)}：${it.heading}"
+        }
+        return (
+            lines +
+                listOfNotNull(
+                    "ほかに、古いものが $rest 件ある。続きは skip に ${skip + MAX_LIST} を渡す".takeIf {
+                        rest > 0
+                    }
+                )
+            )
             .joinToString("\n")
     }
 
@@ -165,7 +179,7 @@ class MemoryTools @Inject constructor(
         val receipt = remote.deleteMemory(targets)
         if (receipt !is Receipt.NeedsConfirmation) return receipt.reason()
         return "まだ忘れていない。覚えていること ${targets.memoryIds.size} 件と、" +
-            "議事録 ${targets.messageIds.size} 行を画面に出した。何の話かを短く言って、忘れていいかを聞く"
+            "議事録 ${targets.messageIds.size} 行と、頼んだ発言を画面に出した。頼んだ発言への返事も一緒に忘れる。何の話かを短く言って、忘れていいかを聞く"
     }
 
     private suspend fun read(): List<Memory>? =
@@ -252,7 +266,13 @@ class MemoryTools @Inject constructor(
         val LIST = LlmTool(
             name = "list_memories",
             description = "ある種類の、覚えていることの番号と見出しを見る。",
-            inputSchema = schema("category") { category(MemoryCategory.entries) }
+            inputSchema = schema("category") {
+                category(MemoryCategory.entries)
+                putJsonObject("skip") {
+                    put("type", "integer")
+                    put("description", "新しいほうから飛ばす件数。続きを見るときに使う")
+                }
+            }
         )
         val READ = LlmTool(
             name = "read_memories",

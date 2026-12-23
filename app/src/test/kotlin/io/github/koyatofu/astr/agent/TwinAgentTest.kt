@@ -333,6 +333,35 @@ class TwinAgentTest {
     }
 
     /**
+     * 番号：TEST-CONV-57
+     * 確かめること：自動のやり直しも 5 回に数え、打ち切る前に済ませた操作を次の返事に引き継ぐこと。
+     * 成功の条件：失敗を挟んでも AI に聞くのは 5 回まで。やり直しは 1 回だけ。次の頼みに、済ませた操作が入る。
+     */
+    @Test
+    fun retriesCountAsRounds_andToolsSurviveCut() = agentTest { x ->
+        val timer = LlmEvent.ToolCall("1", "start_timer", buildJsonObject { put("seconds", 60) })
+        val busy = LlmEvent.Failed(LlmFailure(FailureCause.UNAVAILABLE, "529"))
+        x.llm.replies += flowOf(busy)
+        x.llm.replies += flowOf(timer, done)
+        repeat(8) { x.llm.replies += flowOf(tool("unknown"), done) }
+        x.f.desk.send("1 分計って、いろいろして")
+        advanceTimeBy(1.seconds)
+        assertEquals(5, x.llm.requests.size)
+        assertEquals(FallbackLines.OVERLOADED, x.f.rows.last().text)
+
+        x.llm.replies.clear()
+        x.llm.requests.clear()
+        x.llm.replies += flowOf(busy)
+        x.llm.replies += flowOf(tool("unknown"), done)
+        x.llm.replies += flowOf(busy)
+        x.f.desk.send("続けて")
+        advanceTimeBy(2.seconds)
+        assertTrue("start_timer" in x.llm.requests.first().system.last().text)
+        assertEquals(3, x.llm.requests.size)
+        assertEquals(FailureCause.UNAVAILABLE, x.f.rows.last().failure)
+    }
+
+    /**
      * 番号：TEST-CONV-75
      * 確かめること：考えている途中に次の発言が来ても、済ませた操作を二度しないように AI に伝えること。
      * 成功の条件：前の操作が終わってから次の頼みを送り、操作の結果と前の発言が入る。答え終えた次の頼みには入らない。

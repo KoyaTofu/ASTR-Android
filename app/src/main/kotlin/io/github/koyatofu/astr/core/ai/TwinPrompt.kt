@@ -29,7 +29,7 @@ internal object TwinPrompt {
 
     private class Question(val text: String, vararg val choices: String)
 
-    private const val APP_NAME = "アスター（まだ決めてもらっていないので、アプリの名前を使う。画面では ASTR）"
+    private const val APP_NAME = "ASTR（まだ決めてもらっていないので、アプリの名前を使う。書くときは、いつも ASTR と書く）"
     private const val HEADER = "双子の設定。この通りに話す"
     private val QUESTIONS = listOf(
         Question("悩んでいるとき", "話を聞いてほしい", "一緒に考えてほしい", "はっきり言ってほしい"),

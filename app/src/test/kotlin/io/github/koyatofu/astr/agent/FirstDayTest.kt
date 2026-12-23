@@ -314,7 +314,7 @@ class FirstDayTest {
     /**
      * 番号：TEST-TWIN-09
      * 確かめること：双子の設定が AI への頼みに入り、性格の土台がなければ答えの文が入ること。
-     * 成功の条件：設定の塊にキャッシュの印が付き、決めていないものは出ない。名前を決めていなければ、アスターと名乗る。
+     * 成功の条件：設定の塊にキャッシュの印が付き、決めていないものは出ない。名前を決めていなければ、ASTR と名乗る。
      */
     @Test
     fun twinSettings_areSent() = firstDay { x ->
@@ -322,7 +322,7 @@ class FirstDayTest {
         x.llm.replies += says("はじめまして。")
         x.f.desk.open()
         runCurrent()
-        assertTrue("あなたの名前：アスター" in x.llm.requests.single().system[1].text)
+        assertTrue("あなたの名前：ASTR" in x.llm.requests.single().system[1].text)
 
         x.f.settings.clearApiKey()
         x.setTwin(TwinProfile(name = "ルナ", politeness = Politeness.CASUAL, answers = answers))

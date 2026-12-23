@@ -170,6 +170,14 @@ class AiToolboxTest {
         assertEquals(20, many.lines().count { it.startsWith("番号") })
         assertFalse(many, "名前は太郎" in many)
 
+        repeat(201) {
+            x.use("remember", """{"category": "GOAL", "title": "目標 $it", "text": "目標 $it"}""")
+        }
+        val first = x.use("list_memories", """{"category": "GOAL"}""")
+        assertTrue(first, first.endsWith("ほかに、古いものが 1 件ある。続きは skip に 200 を渡す"))
+        val rest = x.use("list_memories", """{"category": "GOAL", "skip": 200}""")
+        assertEquals(1, rest.lines().size)
+
         val changing = x.toolbox.tools
             .filter { x.toolbox.changes(LlmEvent.ToolCall("1", it.name, JsonObject(emptyMap()))) }
             .map { it.name }

@@ -96,6 +96,7 @@
     <string name="forget_memory">覚えていること（%1$s）：%2$s</string>
     <string name="forget_you">あなたの発言（%1$s）：%2$s</string>
     <string name="forget_twin">双子の返事（%1$s）：%2$s</string>
+    <string name="forget_request">「忘れて」と頼んだ発言への返事も、一緒に忘れるよ</string>
     <string name="forget_confirm">忘れる</string>
     <string name="forget_keep">やめる</string>
     <string name="memory_title">記憶</string>

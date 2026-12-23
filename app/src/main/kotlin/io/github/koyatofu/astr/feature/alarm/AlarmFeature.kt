@@ -57,7 +57,7 @@ class AlarmFeature @Inject constructor(
     suspend fun saveEntry(call: Call, entry: TimetableEntry): Receipt<Unit> = handle(call) {
         if (entry.days.isEmpty()) return@handle Receipt.Rejected("曜日がない")
         if (entry.start == entry.end) return@handle Receipt.Rejected("始まりと終わりが同じ")
-        val entries = timetables.timetable.first().entries
+        val entries = timetables.read().getOrThrow().entries
         if (entries.any { it.id != entry.id && it.copy(id = entry.id) == entry }) {
             return@handle Receipt.Rejected("同じ予定がある")
         }
@@ -69,7 +69,7 @@ class AlarmFeature @Inject constructor(
 
     /** 予定を消す（F-019）。 */
     suspend fun deleteEntry(call: Call, id: Long): Receipt<Unit> = handle(call) {
-        if (timetables.timetable.first().entries.none { it.id == id }) {
+        if (timetables.read().getOrThrow().entries.none { it.id == id }) {
             return@handle Receipt.Rejected(NOT_FOUND)
         }
         timetables.deleteEntry(id).toReceipt()
@@ -79,7 +79,7 @@ class AlarmFeature @Inject constructor(
     suspend fun addException(call: Call, date: LocalDate): Receipt<Unit> = handle(call) {
         val now = clock.now()
         val yesterday = calculator.dateOf(now).minusDays(1)
-        val timetable = timetables.timetable.first()
+        val timetable = timetables.read().getOrThrow()
         val passed = date < yesterday ||
             (date == yesterday && !calculator.startedOnAndRunning(timetable, date, now))
         when {
@@ -91,7 +91,7 @@ class AlarmFeature @Inject constructor(
 
     /** 例外日を消す（F-021）。 */
     suspend fun removeException(call: Call, date: LocalDate): Receipt<Unit> = handle(call) {
-        if (date !in timetables.timetable.first().exceptions) {
+        if (date !in timetables.read().getOrThrow().exceptions) {
             return@handle Receipt.Rejected("例外日ではない")
         }
         timetables.removeException(date).toReceipt()

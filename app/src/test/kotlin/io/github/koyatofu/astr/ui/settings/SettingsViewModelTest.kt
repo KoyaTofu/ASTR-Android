@@ -11,6 +11,7 @@ import io.github.koyatofu.astr.core.ai.LlmFailure
 import io.github.koyatofu.astr.core.usage.UsageMeter
 import io.github.koyatofu.astr.data.conversation.FailureCause
 import io.github.koyatofu.astr.data.settings.FakeSettingsRepository
+import io.github.koyatofu.astr.data.settings.SetupProgress
 import io.github.koyatofu.astr.data.settings.VoiceOutside
 import io.github.koyatofu.astr.data.usage.FakeUsageRepository
 import io.github.koyatofu.astr.data.usage.TokenCounts
@@ -164,6 +165,7 @@ class SettingsViewModelTest {
      */
     @Test
     fun savedKeyCheck_isShown() = runTest {
+        settings.update { it.copy(setup = SetupProgress(consentedAt = remotes.clock.now())) }
         settings.saveApiKey("sk-ant-1234")
         val vm = viewModel()
         advanceUntilIdle()

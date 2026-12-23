@@ -63,9 +63,13 @@ class EventWatcher @Inject constructor(
     /** 画面が前に出るたびに呼ぶ。 */
     fun onScreen() = screens.update { it + 1 }
 
-    // 画面が前に出たときに、API キーを確かめる。使えると分かった後は、アプリを開き直すまで確かめない
-    private fun watchApiKey() = watch(screens) { shown ->
-        if (shown > 0 && savedKey.state.status != ApiKeyStatus.Usable) remote.checkApiKey()
+    // 画面が前に出たときと、同意したときに、API キーを確かめる。使えると分かった後は、アプリを開き直すまで確かめない
+    private fun watchApiKey() {
+        val agreed = settings.settings.map { it.setup.consentedAt != null }.distinctUntilChanged()
+        watch(combine(screens, agreed, ::Pair)) { (shown, consented) ->
+            val wanted = shown > 0 && consented
+            if (wanted && savedKey.state.status != ApiKeyStatus.Usable) remote.checkApiKey()
+        }
     }
 
     // 動き出したとき、画面が前に出たとき、見直す時刻が来たとき、時間割が変わったときに合わせ直す

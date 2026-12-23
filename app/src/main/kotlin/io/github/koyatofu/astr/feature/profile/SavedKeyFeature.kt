@@ -31,6 +31,10 @@ class SavedKeyFeature @Inject constructor(
 
     /** 確かめて、結果を状態に載せる。使えないか確かめられないときは「失敗した」を返す。 */
     suspend fun check(call: Call): Receipt<Unit> = handle(call) {
+        // 同意するまで、API キーの確認でも、外には何も送らない
+        if (settings.settings.first().setup.consentedAt == null) {
+            return@handle Receipt.Rejected("まだ同意していない")
+        }
         val key = settings.readApiKey().getOrNull()
         if (key == null) {
             state = SavedKeyState()

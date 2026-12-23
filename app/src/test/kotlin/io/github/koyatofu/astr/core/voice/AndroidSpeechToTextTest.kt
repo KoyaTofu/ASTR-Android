@@ -165,6 +165,30 @@ class AndroidSpeechToTextTest {
 
     /**
      * 番号：TEST-CONV-79
+     * 確かめること：一時的な失敗 1 回では、端末の中ではできないと決めないこと。
+     * 成功の条件：1 回目は端末の中で聞き直す。聞き取れたら数え直し、2 回続いたら、中ではできないとみなす。
+     */
+    @Test
+    fun oddErrors_twiceInARow_giveUpInside() {
+        fun fail() {
+            listen(outside = false)
+            recognizer.triggerOnError(SpeechRecognizer.ERROR_CLIENT)
+            idleMainLooper()
+        }
+        fail()
+        listen(outside = false)
+        recognizer.triggerOnResults(results("おはよう"))
+        idleMainLooper()
+        fail()
+        assertNull(ears.problem(outside = false))
+        fail()
+        assertEquals(HearingProblem.LEAVES_DEVICE, ears.problem(outside = false))
+        assertEquals(Heard.Failed(HearingProblem.LEAVES_DEVICE), heard.last())
+        assertEquals(2, heard.count { it == Heard.Silence })
+    }
+
+    /**
+     * 番号：TEST-CONV-79
      * 確かめること：日本語のデータが端末にあるかを、話す前に確かめられること。
      * 成功の条件：入っていれば false、入っていなければ true。返事がなければ、分からないので false。
      */

@@ -11,7 +11,7 @@ class SentenceSplitter {
         var start = 0
         for (i in 1 until buffer.length) {
             val ended = buffer[i - 1] in ENDS || (buffer[i - 1] in CLOSERS && i >= 2 && closes(i))
-            if (ended && buffer[i] !in ENDS && buffer[i] !in CLOSERS && i > start) {
+            if (ended && !inLink(i) && buffer[i] !in ENDS && buffer[i] !in CLOSERS && i > start) {
                 sentences += buffer.substring(start, i)
                 start = i
             }
@@ -22,6 +22,9 @@ class SentenceSplitter {
 
     /** 残りを返す。返事が届き終えたときに呼ぶ。 */
     fun flush(): String? = buffer.toString().takeIf { it.isNotEmpty() }.also { buffer.clear() }
+
+    // 半角の「?」や「!」のすぐ後に半角の文字が続くのは、URL などの途中
+    private fun inLink(next: Int) = buffer[next - 1] in "!?" && buffer[next] in '!'..'~'
 
     // 閉じ括弧の前が文の終わりか（「〜です。」 の形）
     private fun closes(end: Int): Boolean {

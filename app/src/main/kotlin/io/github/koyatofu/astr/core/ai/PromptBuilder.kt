@@ -42,6 +42,7 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
      * 利用者の発言がまだ 1 つもなければ、最初のあいさつを頼む。
      * [situation] は、動いているタイマーなどの今の様子。[knowledge] は、ユーザーについて覚えていること。
      * [finishedTools] は、途中で終わった返事の中で、もう済ませた操作。
+     * [answeredUntil] までの発言には、もう答えた。その返事を忘れて消えていても、答え直さない。
      * 発言の頭に、発言した時刻を付ける。今の時刻を指示に入れると、毎回キャッシュが外れるため。
      */
     fun conversationRequest(
@@ -52,7 +53,8 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
         tools: List<LlmTool> = emptyList(),
         situation: String? = null,
         knowledge: String? = null,
-        finishedTools: List<String> = emptyList()
+        finishedTools: List<String> = emptyList(),
+        answeredUntil: Long? = null
     ): LlmRequest = LlmRequest(
         model = settings.model,
         system = listOfNotNull(
@@ -68,7 +70,9 @@ class PromptBuilder @Inject constructor(private val zone: Provider<ZoneId>) {
                     situation,
                     finishedTools.ifEmpty { null }
                         ?.joinToString("\n", prefix = "$FINISHED_TOOLS\n"),
-                    heldUtterances(unsummarized(session, history)).ifEmpty { null }?.let { held ->
+                    heldUtterances(
+                        unsummarized(session, history).filter { it.id > (answeredUntil ?: 0) }
+                    ).ifEmpty { null }?.let { held ->
                         held.joinToString("\n", prefix = "$HELD\n", postfix = "\n$HELD_RULE") {
                             "・${it.sentText()}"
                         }

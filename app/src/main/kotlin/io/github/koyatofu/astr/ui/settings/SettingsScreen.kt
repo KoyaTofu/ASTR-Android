@@ -133,7 +133,7 @@ fun SettingsScreen(
             }
             if (uiState.loaded) {
                 ApiKeySection(uiState, actions)
-                VoiceSection(uiState.voiceOutside, actions.onVoiceOutside)
+                VoiceSection(uiState.voiceOutside, !uiState.checking, actions.onVoiceOutside)
                 UsageSection(uiState)
                 NumbersSection(uiState, actions)
             }
@@ -179,11 +179,11 @@ private fun SettingsTopBar(onBack: () -> Unit) {
 }
 
 @Composable
-private fun VoiceSection(outside: Boolean, onChange: (Boolean) -> Unit) {
+private fun VoiceSection(outside: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     SectionCard(stringResource(R.string.settings_voice)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.settings_voice_outside), modifier = Modifier.weight(1f))
-            Switch(checked = outside, onCheckedChange = onChange)
+            Switch(checked = outside, onCheckedChange = onChange, enabled = enabled)
         }
         Text(
             stringResource(R.string.settings_voice_note),
